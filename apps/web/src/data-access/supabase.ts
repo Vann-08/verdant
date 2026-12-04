@@ -31,7 +31,7 @@ export function supabaseIdentity(url: string, anonKey: string): IdentityRepo {
       fail(error)
     },
     async signUp(email, password, displayName) {
-      const { data, error } = await sb.auth.signUp({ email, password, options: { data: { display_name: displayName } } })
+      const { data, error } = await sb.auth.signUp({ email, password, options: { data: { display_name: displayName }, emailRedirectTo: window.location.origin } })
       fail(error)
       return { needsConfirmation: !data.session }
     },

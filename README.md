@@ -35,6 +35,14 @@ To turn on accounts (**cloud mode**):
 Security is enforced by row-level security in Postgres (`server/supabase/migrations`).
 Permission checks in the app only hide controls the server would refuse anyway.
 
+## Deploy (Vercel)
+
+`vercel.json` builds the monorepo from the repository root. In Vercel, import the
+repository, keep the root directory as `/`, and add two environment variables:
+`VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (the publishable key). In Supabase,
+set Authentication > URL Configuration > Site URL to the Vercel address and add it to
+Redirect URLs, so confirmation emails return to the live app.
+
 ## Phase 1 status
 
 Done: monorepo layout, workspaces and the Facility > Room > Zone > Rack > Level hierarchy
