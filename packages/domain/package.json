@@ -1,0 +1,13 @@
+{
+  "name": "@verdant/domain",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Pure TypeScript domain code shared by the web app and the server. No React.",
+  "exports": {
+    "./permissions": "./permissions/index.ts"
+  },
+  "scripts": {
+    "test": "node --experimental-strip-types --test permissions/*.test.mjs"
+  }
+}

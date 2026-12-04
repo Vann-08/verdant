@@ -12,6 +12,8 @@ import Growth from './pages/Growth'
 import Analytics from './pages/Analytics'
 import SettingsPage from './pages/Settings'
 import { I18nProvider, useT } from './i18n'
+import { SessionProvider, useSession } from './app/SessionProvider'
+import { SignIn } from './app/SignIn'
 
 const readHash = (): PageKey => {
   const k = window.location.hash.replace(/^#\/?/, '') as PageKey
@@ -54,13 +56,46 @@ function Router() {
   )
 }
 
+/** Decides between sign-in, loading and the app for the chosen workspace. */
+function Gate() {
+  const { status, error, user, workspace, importedV1 } = useSession()
+  const toast = useToast()
+  const { t } = useT()
+  useEffect(() => {
+    if (importedV1) toast({ tone: 'success', title: t('Your garden came with you'), body: t('Plants and settings saved in this browser were copied into your personal workspace.') })
+  }, [importedV1, toast, t])
+  if (status === 'error') return <Splash message={error ?? t('Something went wrong.')} onRetry={() => window.location.reload()} />
+  if (!user && status === 'signed-out') return <SignIn />
+  if (status !== 'ready' || !workspace) return <Splash />
+  return (
+    <AppProvider key={workspace.id} workspaceId={workspace.id}>
+      <Router />
+    </AppProvider>
+  )
+}
+
+function Splash({ message, onRetry }: { message?: string; onRetry?: () => void }) {
+  const { t } = useT()
+  return (
+    <div className="grid min-h-screen place-items-center bg-ivory px-4">
+      <div className="text-center">
+        <p className="display text-[22px] tracking-[0.14em] text-forest">VERDANT</p>
+        {message
+          ? <><p role="alert" className="mt-3 max-w-sm text-[14px] text-ink-2">{message}</p>
+              <button onClick={onRetry} className="mt-4 h-10 rounded-[4px] bg-forest px-4 text-[13.5px] font-semibold text-lime">{t('Try again')}</button></>
+          : <p className="mt-3 text-[13px] text-ink-3" aria-live="polite">{t('Loading your workspace…')}</p>}
+      </div>
+    </div>
+  )
+}
+
 export default function App() {
   return (
     <I18nProvider>
       <ToastProvider>
-        <AppProvider>
-          <Router />
-        </AppProvider>
+        <SessionProvider>
+          <Gate />
+        </SessionProvider>
       </ToastProvider>
     </I18nProvider>
   )
