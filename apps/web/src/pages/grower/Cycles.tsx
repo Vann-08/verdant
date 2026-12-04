@@ -5,7 +5,8 @@ import { PRESETS } from '../../data/presets'
 import { useApp } from '../../store/AppStore'
 import { useGrower } from '../../store/GrowerStore'
 import { useSession } from '../../app/SessionProvider'
-import { Confirm, PageHeader, SectionTitle } from '../../components/ui/primitives'
+import { Confirm, Drawer, PageHeader, SectionTitle } from '../../components/ui/primitives'
+import { RecordForm } from './Harvest'
 import { PlantArt } from '../../components/viz/PlantArt'
 import { PhaseTimeline } from '../../components/viz/PhaseTimeline'
 import { useToast } from '../../components/ui/Toast'
@@ -210,7 +211,20 @@ function CycleCard({ cycle }: { cycle: GardenCycle }) {
           <button className="btn btn-ghost h-8 text-ink-2" onClick={() => setEnding('ended')}>{t('End without harvest')}</button>
         </div>
       )}
-      {ending && (
+      {ending === 'harvested' && canIn('harvest.record', cycle) && (
+        <Drawer onClose={() => setEnding(null)} labelledBy={`harvest-${cycle.id}`}>
+          <div className="flex items-start justify-between gap-3 border-b border-line px-6 py-5">
+            <div>
+              <p className="k">{t('Mark harvested')}</p>
+              <h2 id={`harvest-${cycle.id}`} className="display text-[26px] leading-tight">{label(cycle, false)}</h2>
+              <p className="mt-0.5 text-[12.5px] text-ink-3">{place ? placeLabel(place, t) : ''}{place ? ' · ' : ''}{t('{n} plants', { n: cycle.plantCount.toLocaleString(numLocale()) })} · {t('Expected about {w}', { w: fmtWeight(cycle.plantCount * preset.yieldPerPlantG, numLocale()) })}</p>
+            </div>
+            <button className="rounded p-1 text-ink-3 hover:text-ink" aria-label={t('Close')} onClick={() => setEnding(null)}><X className="size-5" /></button>
+          </div>
+          <div className="max-w-xl overflow-y-auto px-6 py-5"><RecordForm finish={cycle} onDone={() => setEnding(null)} /></div>
+        </Drawer>
+      )}
+      {ending && !(ending === 'harvested' && canIn('harvest.record', cycle)) && (
         <Confirm busy={busy} onCancel={() => setEnding(null)} onConfirm={finish}
           title={ending === 'harvested' ? t('Mark this cycle harvested?') : t('End this cycle?')}
           body={t('{name} moves to past cycles and its care reminders stop. Health and harvest records are kept.', { name: label(cycle, false) })}
