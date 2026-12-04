@@ -121,7 +121,7 @@ export function AccountMenu({ fallbackName }: { fallbackName: string }) {
   const ref = useOutside(open, () => setOpen(false))
   const cloud = identity?.mode === 'cloud'
   const name = (cloud ? user?.displayName : '') || fallbackName
-  const initials = name.split(' ').map((s) => s[0]).filter(Boolean).slice(0, 2).join('').toUpperCase()
+  const initials = name.split(/\s+/).map((s) => s.match(/\p{L}/u)?.[0]).filter(Boolean).slice(0, 2).join('').toUpperCase() || '?'
   return (
     <div className="relative border-l border-line pl-3" ref={ref}>
       <button onClick={() => setOpen(!open)} aria-expanded={open} aria-haspopup="menu" className="flex items-center gap-2.5 rounded text-left" aria-label={t('Account')}>
