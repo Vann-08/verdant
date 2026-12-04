@@ -71,4 +71,16 @@ log with who did what) and Harvest Records. Manager: Business Overview, Facility
 until meters are connected), Employee Management (add existing accounts by email, roles
 scoped to a facility or room) and Reports (CSV exports).
 
+## Phase 5
+
+Engineer: Technical Overview, Device Management (register sensor nodes, light drivers, pumps,
+fans and gateways, place them in a room and zone, and set safety limits), Automation Rules
+(if a reading goes above or below a threshold, notify or act on a device), MQTT Monitoring
+(data source and the topic each device will use) and Calibration (reference against sensor
+reading, offset and history). Tables: `devices`, `sensor_calibrations`, `automation_rules`.
+The database refuses a rule that exceeds its device's limits.
+
+Nothing reaches hardware yet: devices are registered, not connected; rules are stored and
+checked but do not run; offsets are recorded but not applied. The device gateway is Phase 6.
+
 See `apps/web/README.md` for the app's pages and hardware boundary.

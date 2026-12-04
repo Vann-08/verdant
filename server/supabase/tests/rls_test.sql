@@ -256,3 +256,58 @@ select t.ok(not exists (select 1 from growing_cycles c join workspaces w on w.id
 select t.as_user('00000000-0000-0000-0000-00000000000a');
 select t.ok(exists (select 1 from audit_log where entity = 'role_grants' and after ->> 'user_id' = '00000000-0000-0000-0000-00000000000c' and actor_id = '00000000-0000-0000-0000-00000000000a'), 'Adding by email is audited with the manager as actor');
 reset role;
+
+-- 13. Phase 5: devices, safety limits, calibrations and automation rules.
+set role authenticated;
+-- Citra is Engineer of the Bogor facility (added in section 12).
+select t.as_user('00000000-0000-0000-0000-00000000000c');
+create temp table bogor as select r.id as room_id, r.facility_id, r.workspace_id from growing_rooms r join facilities f on f.id = r.facility_id where f.name = 'Bogor Plant';
+insert into devices (workspace_id, facility_id, room_id, kind, name, hardware_id, metrics)
+  select workspace_id, facility_id, room_id, 'sensor_node', 'Climate node 1', 'AA:BB:CC:00:00:01', '{airTemp,humidity}' from bogor;
+insert into devices (workspace_id, facility_id, room_id, kind, name, limits)
+  select workspace_id, facility_id, room_id, 'pump', 'Main pump', '{"max_run_seconds": 120, "min_interval_minutes": 20}' from bogor;
+insert into devices (workspace_id, facility_id, room_id, kind, name, limits)
+  select workspace_id, facility_id, room_id, 'light_driver', 'Rack 1 LEDs', '{"max_ppfd": 400}' from bogor;
+select t.ok((select count(*) from devices) = 3, 'Engineer registers devices in her facility');
+select t.refused($$ insert into devices (workspace_id, facility_id, room_id, kind, name, limits)
+  select workspace_id, facility_id, room_id, 'pump', 'Bad pump', '{"max_run_seconds": 99999}' from bogor $$, 'Out-of-range limits are refused');
+select t.refused($$ insert into devices (workspace_id, facility_id, room_id, kind, name, limits)
+  select workspace_id, facility_id, room_id, 'fan', 'Bad fan', '{"max_ppfd": 100}' from bogor $$, 'Limits that do not fit the device kind are refused');
+select t.refused($$ insert into devices (workspace_id, facility_id, room_id, kind, name, hardware_id)
+  select workspace_id, facility_id, room_id, 'gateway', 'Dup', 'aa:bb:cc:00:00:01' from bogor $$, 'A hardware id is registered once per workspace');
+select t.refused($$ insert into devices (workspace_id, facility_id, room_id, kind, name)
+  select workspace_id, facility_id, room_id, 'fan', 'Sneaky fan' from room2 $$, 'Engineer cannot register devices outside her facility');
+
+insert into sensor_calibrations (workspace_id, facility_id, room_id, device_id, metric, reference_value, device_value)
+  select workspace_id, facility_id, room_id, id, 'airTemp', 23.4, 22.9 from devices where name = 'Climate node 1';
+select t.ok((select "offset" from sensor_calibrations) = 0.5, 'Calibration offset is reference minus device reading');
+select t.refused($$ insert into sensor_calibrations (workspace_id, facility_id, room_id, device_id, metric, reference_value, device_value)
+  select workspace_id, facility_id, room_id, id, 'co2', 800, 760 from devices where name = 'Climate node 1' $$, 'Cannot calibrate a metric the device does not measure');
+select t.refused($$ update sensor_calibrations set reference_value = 30 $$, 'Calibrations cannot be edited');
+
+insert into automation_rules (workspace_id, facility_id, room_id, name, metric, op, threshold, action, device_id, action_value, cooldown_minutes)
+  select workspace_id, facility_id, room_id, 'Dry substrate', 'substrateMoisture', 'below', 55, 'pump_run', (select id from devices where name = 'Main pump'), 60, 30 from bogor;
+select t.ok((select count(*) from automation_rules) = 1, 'A rule within the pump''s limits is saved');
+select t.refused($$ insert into automation_rules (workspace_id, facility_id, room_id, name, metric, op, threshold, action, device_id, action_value)
+  select workspace_id, facility_id, room_id, 'Flood', 'substrateMoisture', 'below', 55, 'pump_run', (select id from devices where name = 'Main pump'), 600 from bogor $$, 'A pump run longer than its limit is refused');
+select t.refused($$ insert into automation_rules (workspace_id, facility_id, room_id, name, metric, op, threshold, action, device_id, action_value)
+  select workspace_id, facility_id, room_id, 'Blind', 'airTemp', 'above', 30, 'lights_dim', (select id from devices where name = 'Rack 1 LEDs'), 900 from bogor $$, 'Dimming above the driver''s maximum is refused');
+select t.refused($$ insert into automation_rules (workspace_id, facility_id, room_id, name, metric, op, threshold, action, device_id, action_value)
+  select workspace_id, facility_id, room_id, 'Wrong kind', 'airTemp', 'above', 30, 'pump_run', (select id from devices where name = 'Rack 1 LEDs'), 10 from bogor $$, 'A pump action on a light driver is refused');
+select t.refused($$ update devices set limits = '{"max_run_seconds": 30}' where name = 'Main pump' $$, 'Tightening a limit below an existing rule is refused');
+update automation_rules set enabled = true;
+select t.ok((select enabled from automation_rules), 'The rule can be switched on');
+update devices set status = 'retired' where name = 'Main pump';
+select t.ok((select enabled from automation_rules) = false, 'Retiring a device disables its rules');
+select t.refused($$ update automation_rules set enabled = true $$, 'A rule on a retired device cannot be switched back on');
+select t.refused($$ delete from devices $$, 'Devices are retired, not deleted');
+
+-- Budi, Operator in Bekasi Room 1, sees none of it and cannot add rules there either.
+select t.as_user('00000000-0000-0000-0000-00000000000b');
+select t.ok(not exists (select 1 from devices) and not exists (select 1 from automation_rules), 'Operator sees no devices or rules outside his room');
+select t.ok((select count(*) from growing_cycles c join workspaces w on w.id = c.workspace_id where w.kind = 'organization') = 1, 'Fixture: Budi still sees his room''s cycle');
+select t.refused($$ insert into automation_rules (workspace_id, facility_id, room_id, name, metric, op, threshold, action)
+  select c.workspace_id, c.facility_id, c.room_id, 'Mine', 'airTemp', 'above', 30, 'notify' from growing_cycles c join workspaces w on w.id = c.workspace_id where w.kind = 'organization' $$, 'Operators cannot create automation rules');
+select t.as_user('00000000-0000-0000-0000-00000000000a');
+select t.ok(exists (select 1 from audit_log where entity = 'automation_rules' and actor_id = '00000000-0000-0000-0000-00000000000c'), 'Rule changes are audited with the engineer as actor');
+reset role;

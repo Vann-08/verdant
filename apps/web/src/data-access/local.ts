@@ -1,3 +1,4 @@
+import { localEng } from './localEng'
 import { localOrg } from './localOrg'
 import { ROLE_PERMISSIONS, type PermissionGrant } from '@verdant/domain/permissions'
 import { localGrower } from './localGrower'
@@ -27,6 +28,7 @@ export const localIdentity: IdentityRepo = {
   createOrganization: async () => { throw new Error('Organizations need an account. Connect Supabase to create one.') },
   grower: localGrower,
   org: localOrg,
+  eng: localEng,
 }
 
 /** v1 stored everything under this key. Local mode keeps using it, so nothing moves. */
