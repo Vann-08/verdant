@@ -1384,4 +1384,13 @@ export const ID: Record<string, string> = {
   'This organization has no growing zones yet. Name the first one; a facility and room are created with it, and you can rename or add more under Facility Management.': 'Organisasi ini belum punya zona tanam. Beri nama zona pertama; fasilitas dan ruangnya dibuat sekaligus, dan bisa diganti nama atau ditambah di Manajemen Fasilitas.',
   'Your garden has no growing zone yet. Name one, for example the shelf or rack where your plants grow.': 'Kebun Anda belum punya zona tanam. Beri nama satu, misalnya rak atau tempat tanaman Anda tumbuh.',
   'Zone name': 'Nama zona',
+  // Harvest when marking a cycle harvested
+  'Harvest recorded, cycle closed': 'Panen dicatat, siklus ditutup',
+  'Record the final harvest. It is saved under Harvest and the cycle moves to past cycles.': 'Catat panen terakhir. Data tersimpan di menu Panen dan siklus pindah ke siklus lalu.',
+  'Plants picked': 'Tanaman dipanen',
+  'The harvest date cannot be in the future.': 'Tanggal panen tidak boleh di masa depan.',
+  'Save harvest and close cycle': 'Simpan panen dan tutup siklus',
+  '{n} harvests already recorded, {w} in total.': 'Sudah ada {n} catatan panen, total {w}.',
+  'Close the cycle without another harvest': 'Tutup siklus tanpa panen tambahan',
+  'Expected about {w}': 'Perkiraan sekitar {w}',
 }

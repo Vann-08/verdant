@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Trash2 } from 'lucide-react'
-import type { Grade, HarvestRecord } from '../../domain/grower'
+import type { GardenCycle, Grade, HarvestRecord } from '../../domain/grower'
 import { useGrower } from '../../store/GrowerStore'
 import { Confirm, PageHeader, Segmented, SectionTitle, SourceTag } from '../../components/ui/primitives'
 import { PlantArt } from '../../components/viz/PlantArt'
@@ -80,24 +80,33 @@ export function Forecast() {
   )
 }
 
-export function RecordForm() {
-  const { data, addHarvest, endCycle } = useGrower()
+/**
+ * Records a harvest. On the Harvest pages the person picks the cycle. Given
+ * `finish`, it is the last step of "Mark harvested" on one cycle: the final
+ * pick is recorded and the cycle closes in the same go.
+ */
+export function RecordForm({ finish, onDone }: { finish?: GardenCycle; onDone?: () => void } = {}) {
+  const { data, addHarvest, endCycle, presetOf } = useGrower()
   const { t } = useT()
   const toast = useToast()
   const canIn = useCanIn()
-  const cycles = data.cycles.filter((c) => c.status === 'active' && canIn('harvest.record', c))
+  const label = useCycleLabel()
+  const expectedG = finish ? finish.plantCount * (presetOf(finish)?.yieldPerPlantG ?? 0) : 0
+  const cycles = finish ? [finish] : data.cycles.filter((c) => c.status === 'active' && canIn('harvest.record', c))
   const [cycleId, setCycleId] = useState(cycles[0]?.id ?? '')
   const [date, setDate] = useState(todayISO())
   const [weight, setWeight] = useState('')
-  const [unit, setUnit] = useState<'g' | 'kg'>('g')
-  const [plants, setPlants] = useState('')
+  const [unit, setUnit] = useState<'g' | 'kg'>(expectedG >= 2000 ? 'kg' : 'g')
+  const [plants, setPlants] = useState(finish ? String(finish.plantCount) : '')
   const [grade, setGrade] = useState<Grade>('standard')
   const [note, setNote] = useState('')
   const [last, setLast] = useState(false)
   const [busy, setBusy] = useState(false)
   const cycle = cycles.find((c) => c.id === cycleId) ?? cycles[0]
   const grams = Number(weight) * (unit === 'kg' ? 1000 : 1)
-  const invalid = !cycle || !date || !(grams > 0) || date < (cycle?.plantingDate ?? '')
+  const invalid = !cycle || !date || !(grams > 0) || date < (cycle?.plantingDate ?? '') || date > todayISO()
+  const already = cycle ? data.harvests.filter((h) => h.cycleId === cycle.id) : []
+  const closes = !!finish || last
 
   if (cycles.length === 0) return <p className="rounded-md border border-line bg-paper p-5 text-[13px] text-ink-2">{t('Your role cannot record harvests here.')}</p>
   const submit = async (e: FormEvent) => {
@@ -106,21 +115,33 @@ export function RecordForm() {
     setBusy(true)
     try {
       await addHarvest(cycle, { harvestedOn: date, weightG: Math.round(grams * 10) / 10, plantCount: plants ? Number(plants) : undefined, grade, note: note.trim() || undefined })
-      if (last && canIn('growing_cycle.update', cycle)) await endCycle(cycle, 'harvested', date)
-      toast({ tone: 'success', title: t('Harvest recorded'), body: fmtWeight(grams, numLocale()) })
+      if (closes && canIn('growing_cycle.update', cycle)) await endCycle(cycle, 'harvested', date)
+      toast({ tone: 'success', title: t(closes ? 'Harvest recorded, cycle closed' : 'Harvest recorded'), body: `${label(cycle, false)}, ${fmtWeight(grams, numLocale())}` })
       setWeight(''); setPlants(''); setNote(''); setLast(false)
+      onDone?.()
     } catch (err) { toast({ tone: 'error', title: t('Could not save'), body: t((err as Error).message) }) } finally { setBusy(false) }
   }
+  const closeOnly = async () => {
+    if (!cycle) return
+    setBusy(true)
+    try {
+      await endCycle(cycle, 'harvested', todayISO())
+      toast({ tone: 'success', title: t('Cycle marked harvested'), body: label(cycle, false) })
+      onDone?.()
+    } catch (err) { toast({ tone: 'error', title: t('Could not update the cycle'), body: t((err as Error).message) }) } finally { setBusy(false) }
+  }
   return (
-    <form onSubmit={submit} className="rounded-md border border-line bg-paper p-5">
-      <h2 className="display mb-4 text-[20px]">{t('Record a harvest')}</h2>
+    <form onSubmit={submit} className={finish ? '' : 'rounded-md border border-line bg-paper p-5'}>
+      {finish
+        ? <p className="mb-4 text-[13px] leading-relaxed text-ink-2">{t('Record the final harvest. It is saved under Harvest and the cycle moves to past cycles.')}</p>
+        : <h2 className="display mb-4 text-[20px]">{t('Record a harvest')}</h2>}
       <div className="grid grid-cols-2 gap-3">
-        <div className="col-span-2"><CyclePicker cycles={cycles} value={cycle?.id ?? ''} onChange={setCycleId} label={t('Cycle')} /></div>
-        <Field label={t('Date')}><input type="date" className="field num" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
-        <Field label={t('Plants picked (optional)')}><input type="number" min={1} className="field num" value={plants} onChange={(e) => setPlants(e.target.value)} /></Field>
+        {!finish && <div className="col-span-2"><CyclePicker cycles={cycles} value={cycle?.id ?? ''} onChange={setCycleId} label={t('Cycle')} /></div>}
+        <Field label={t('Date')}><input type="date" className="field num" value={date} max={todayISO()} min={cycle?.plantingDate} onChange={(e) => setDate(e.target.value)} /></Field>
+        <Field label={t(finish ? 'Plants picked' : 'Plants picked (optional)')}><input type="number" min={1} className="field num" value={plants} onChange={(e) => setPlants(e.target.value)} /></Field>
         <Field label={t('Weight')} className="col-span-2">
           <div className="flex gap-2">
-            <input type="number" min="0" step="any" required className="field num" value={weight} onChange={(e) => setWeight(e.target.value)} />
+            <input type="number" min="0" step="any" required autoFocus={!!finish} className="field num" value={weight} onChange={(e) => setWeight(e.target.value)} />
             <Segmented ariaLabel={t('Unit')} value={unit} onChange={setUnit} options={[{ value: 'g', label: 'g' }, { value: 'kg', label: 'kg' }]} />
           </div>
         </Field>
@@ -129,13 +150,20 @@ export function RecordForm() {
         </div>
         <Field label={t('Notes')} className="col-span-2"><input className="field" maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('e.g. Outer leaves only')} /></Field>
       </div>
-      {cycle && canIn('growing_cycle.update', cycle) && (
+      {!finish && cycle && canIn('growing_cycle.update', cycle) && (
         <label className="mt-3 flex items-center gap-2 text-[13px] text-ink-2">
           <input type="checkbox" className="size-4 accent-[var(--color-botanical)]" checked={last} onChange={(e) => setLast(e.target.checked)} />
           {t('This was the last harvest. Mark the cycle harvested.')}
         </label>
       )}
-      <button className="btn btn-primary mt-4 w-full justify-center" disabled={invalid || busy}>{busy ? t('Please wait…') : t('Save harvest')}</button>
+      {date > todayISO() && <p className="mt-2 text-[12.5px] text-crit">{t('The harvest date cannot be in the future.')}</p>}
+      <button className="btn btn-primary mt-4 w-full justify-center" disabled={invalid || busy}>{busy ? t('Please wait…') : t(finish ? 'Save harvest and close cycle' : 'Save harvest')}</button>
+      {finish && already.length > 0 && (
+        <p className="mt-3 text-center text-[12.5px] text-ink-3">
+          {t('{n} harvests already recorded, {w} in total.', { n: already.length, w: fmtWeight(already.reduce((s, h) => s + h.weightG, 0), numLocale()) })}{' '}
+          <button type="button" className="font-medium text-botanical hover:underline" disabled={busy} onClick={closeOnly}>{t('Close the cycle without another harvest')}</button>
+        </p>
+      )}
     </form>
   )
 }
