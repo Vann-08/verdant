@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js'
-import type { Permission, PermissionGrant } from '@verdant/domain/permissions'
+import type { BuiltInRole, Permission, PermissionGrant } from '@verdant/domain/permissions'
 import type { IdentityRepo, SessionUser, WorkspaceSummary } from './types'
 
 /**
@@ -49,6 +49,17 @@ export function supabaseIdentity(url: string, anonKey: string): IdentityRepo {
       fail(error)
       return ((data ?? []) as { permission: Permission; scope_type: PermissionGrant['scopeType']; facility_id: string | null; room_id: string | null }[])
         .map((r) => ({ permission: r.permission, scopeType: r.scope_type, facilityId: r.facility_id, roomId: r.room_id }))
+    },
+    async myRoles(workspaceId) {
+      const { data, error } = await sb.rpc('my_roles', { ws: workspaceId })
+      fail(error)
+      return [...new Set(((data ?? []) as { role_key: string }[]).map((r) => r.role_key))]
+        .filter((k): k is BuiltInRole => ['individual_grower', 'operator', 'manager', 'engineer'].includes(k))
+    },
+    async isPlatformAdmin() {
+      const { data, error } = await sb.rpc('is_platform_admin')
+      fail(error)
+      return data === true
     },
     async createOrganization(name) {
       const { data, error } = await sb.rpc('create_organization', { org_name: name })

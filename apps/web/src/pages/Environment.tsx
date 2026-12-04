@@ -111,7 +111,7 @@ function TargetEditor() {
   const invalid = ranges.some((k) => { const r = draft[k] as Range; return r.min >= r.max })
 
   return (
-    <section className="grid gap-6 xl:grid-cols-12">
+    <section className="grid grid-cols-1 gap-6 xl:grid-cols-12">
       <div className="xl:col-span-4">
         <h2 className="display text-[20px]">{t('Environmental targets')}</h2>
         <p className="mt-2 text-[13px] leading-relaxed text-ink-2">

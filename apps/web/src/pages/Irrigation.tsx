@@ -56,7 +56,7 @@ export default function Irrigation() {
         </button>
       </PageHeader>
 
-      <section className="grid gap-6 xl:grid-cols-12">
+      <section className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         <div className="flex flex-col justify-between overflow-hidden rounded-md bg-forest text-ivory xl:col-span-8">
           <div className="flex items-center justify-between px-6 pt-5">
             <div>
@@ -97,7 +97,7 @@ export default function Irrigation() {
         </dl>
       </section>
 
-      <section className="grid gap-6 xl:grid-cols-12">
+      <section className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         <div className="space-y-6 rounded-md border border-line bg-paper p-5 xl:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="display text-[20px]">{t('Schedule')}</h2>

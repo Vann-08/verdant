@@ -109,7 +109,7 @@ export default function Overview({ go }: { go: (p: PageKey) => void }) {
   return (
     <div className="space-y-10">
       {/* 1–2. Cycle and species */}
-      <section className="grid gap-x-10 gap-y-6 border-b border-line pb-7 xl:grid-cols-12">
+      <section className="grid grid-cols-1 gap-x-10 gap-y-6 border-b border-line pb-7 xl:grid-cols-12">
         <div className="xl:col-span-4">
           <p className="text-[12.5px] text-ink-3">{t('Current growing cycle, planted {date}', { date: fmtDate(state.cycle.plantingDate) })}</p>
           <h1 className="display mt-1 text-[40px] font-[400] leading-[1.05] text-ink">{t(preset.commonName)}</h1>
@@ -145,8 +145,8 @@ export default function Overview({ go }: { go: (p: PageKey) => void }) {
       </section>
 
       {/* 4. Racks */}
-      <section aria-labelledby="rack-h" className="grid gap-6 xl:grid-cols-12">
-        <div ref={twinRef} className="flex flex-col overflow-hidden rounded-[3px] bg-forest text-ivory xl:col-span-8">
+      <section aria-labelledby="rack-h" className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+        <div ref={twinRef} className="flex min-w-0 flex-col overflow-hidden rounded-[3px] bg-forest text-ivory xl:col-span-8">
           <div className="flex flex-wrap items-end justify-between gap-3 border-b border-white/8 px-5 py-4">
             <div>
               <h2 id="rack-h" className="display text-[20px] font-[420]">{t('Growing room, rack elevation')}</h2>
@@ -164,7 +164,7 @@ export default function Overview({ go }: { go: (p: PageKey) => void }) {
       </section>
 
       {/* 5–6. Lighting status and alerts */}
-      <section className="grid gap-6 xl:grid-cols-12">
+      <section className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         <LightingStatus go={go} />
         <div className="xl:col-span-4">
           <div className="mb-3 flex items-baseline justify-between gap-2">
@@ -197,7 +197,7 @@ export default function Overview({ go }: { go: (p: PageKey) => void }) {
       </section>
 
       {/* 7. Growth */}
-      <section className="grid gap-6 xl:grid-cols-12">
+      <section className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         <GrowthSummary go={go} />
         <div className="xl:col-span-4">
           <h2 className="display mb-3 text-[20px] font-[440]">{t('Recent activity')}</h2>

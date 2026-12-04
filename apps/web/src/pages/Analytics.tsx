@@ -145,7 +145,7 @@ export default function Analytics() {
             </Panel>
           </section>
 
-          <section className="grid gap-6 xl:grid-cols-12">
+          <section className="grid grid-cols-1 gap-6 xl:grid-cols-12">
             <Panel title="Estimated biomass accumulation" sub={t('Fresh weight across a {n}-day {name} cycle', { n: cycleLen, name: t(preset.commonName).toLowerCase() })} className="xl:col-span-7">
               {loading ? <ChartSkeleton /> : (
                 <div className="h-[220px]">

@@ -60,7 +60,7 @@ export default function Lighting() {
         }} />
       </PageHeader>
 
-      <section className="grid gap-6 xl:grid-cols-12">
+      <section className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         {/* Dial */}
         <div className="flex flex-col rounded-md bg-forest p-6 text-ivory xl:col-span-5">
           <div className="flex items-start justify-between">
@@ -106,7 +106,7 @@ export default function Lighting() {
         </div>
       </section>
 
-      <section className="grid gap-6 xl:grid-cols-12">
+      <section className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         <div className="space-y-6 rounded-md border border-line bg-paper p-5 xl:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="display text-[20px]">{t('Controls')}</h2>
