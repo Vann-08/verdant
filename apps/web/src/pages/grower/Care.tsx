@@ -46,26 +46,26 @@ function CarePage() {
         {holds('task.assign') && !adding && <button className="btn btn-ghost" onClick={() => setAdding(true)}><Plus className="size-4" />{t('Add a task')}</button>}
       </PageHeader>
       {adding && <AddTask onDone={() => setAdding(false)} />}
-      {overdue.length > 0 && <Group id="overdue" title={t('Overdue')} aside={t('Last {n} days', { n: LOOK_BACK })} items={overdue} tone="warn" />}
-      <Group id="today" title={t('Today')} aside={fmtDate(today, { weekday: 'long', day: 'numeric', month: 'long' })} items={todays} empty={t('Nothing due today.')} />
-      <Group id="upcoming" title={t('Next {n} days', { n: LOOK_AHEAD })} items={upcoming} empty={t('Nothing planned for the coming week.')} showDate />
+      {overdue.length > 0 && <CareGroup id="overdue" title={t('Overdue')} aside={t('Last {n} days', { n: LOOK_BACK })} items={overdue} tone="warn" />}
+      <CareGroup id="today" title={t('Today')} aside={fmtDate(today, { weekday: 'long', day: 'numeric', month: 'long' })} items={todays} empty={t('Nothing due today.')} />
+      <CareGroup id="upcoming" title={t('Next {n} days', { n: LOOK_AHEAD })} items={upcoming} empty={t('Nothing planned for the coming week.')} showDate />
       <p className="text-[12.5px] text-ink-3">{t('Reminders come from each plant preset: water every 2 days, nutrients weekly from the vegetative phase, a light change when the phase changes and a weekly check-up.')}</p>
     </div>
   )
 }
 
-function Group({ id, title, aside, items, empty, showDate, tone }: { id: string; title: string; aside?: string; items: CareItem[]; empty?: string; showDate?: boolean; tone?: 'warn' }) {
+export function CareGroup({ id, title, aside, items, empty, showDate, tone }: { id: string; title: string; aside?: string; items: CareItem[]; empty?: string; showDate?: boolean; tone?: 'warn' }) {
   return (
     <section aria-labelledby={`${id}-h`}>
       <SectionTitle id={`${id}-h`} aside={aside}>{title}</SectionTitle>
       {items.length === 0
         ? <p className="border-y border-line py-5 text-[13px] text-ink-3">{empty}</p>
-        : <ul className={`divide-y divide-line overflow-hidden rounded-md border bg-paper ${tone === 'warn' ? 'border-warn/40' : 'border-line'}`}>{items.map((i) => <Row key={i.key} item={i} showDate={showDate || tone === 'warn'} />)}</ul>}
+        : <ul className={`divide-y divide-line overflow-hidden rounded-md border bg-paper ${tone === 'warn' ? 'border-warn/40' : 'border-line'}`}>{items.map((i) => <CareRow key={i.key} item={i} showDate={showDate || tone === 'warn'} />)}</ul>}
     </section>
   )
 }
 
-function Row({ item, showDate }: { item: CareItem; showDate?: boolean }) {
+export function CareRow({ item, showDate }: { item: CareItem; showDate?: boolean }) {
   const { data, completeReminder, setTaskDone, removeCare } = useGrower()
   const { t } = useT()
   const toast = useToast()

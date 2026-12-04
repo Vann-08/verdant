@@ -33,6 +33,7 @@ export interface GardenCycle {
   status: CycleStatus
   endedOn: string | null
   createdAt: string
+  createdBy?: string
 }
 
 export interface NewCycle {
@@ -52,6 +53,7 @@ export interface CareRecord {
   title: string | null
   dueOn: string
   doneAt: string | null
+  doneBy?: string | null
 }
 
 export type Condition = 'good' | 'fair' | 'poor'
@@ -78,9 +80,10 @@ export interface HealthEntry extends ManualReadings {
   note?: string
   photo?: string
   createdAt: string
+  recordedBy?: string
 }
 
-export type NewHealthEntry = Omit<HealthEntry, 'id' | 'cycleId' | 'createdAt'>
+export type NewHealthEntry = Omit<HealthEntry, 'id' | 'cycleId' | 'createdAt' | 'recordedBy'>
 
 export type Grade = 'premium' | 'standard' | 'reject'
 
@@ -93,9 +96,10 @@ export interface HarvestRecord {
   grade: Grade
   note?: string
   createdAt: string
+  recordedBy?: string
 }
 
-export type NewHarvest = Omit<HarvestRecord, 'id' | 'cycleId' | 'createdAt'>
+export type NewHarvest = Omit<HarvestRecord, 'id' | 'cycleId' | 'createdAt' | 'recordedBy'>
 
 /** Everything the grower pages show for one workspace. */
 export interface GrowerData {
@@ -104,4 +108,6 @@ export interface GrowerData {
   care: CareRecord[]
   health: HealthEntry[]
   harvests: HarvestRecord[]
+  /** Display names of the people who appear in these records, by user id. */
+  names: Record<string, string>
 }

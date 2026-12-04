@@ -63,4 +63,12 @@ from each plant preset, plant health checks with manual readings and photos, and
 forecasts and records. In cloud mode these live in `growing_cycles`, `care_tasks`,
 `plant_health` and `harvests` under row-level security; in local mode they stay in the browser.
 
+## Phase 4
+
+Operator: Growing Rooms, Growing Zones, Daily Activities (shift tasks by room and an activity
+log with who did what) and Harvest Records. Manager: Business Overview, Facility Management
+(facilities, rooms, zones), Harvest Forecast, Resource Consumption (estimated from presets
+until meters are connected), Employee Management (add existing accounts by email, roles
+scoped to a facility or room) and Reports (CSV exports).
+
 See `apps/web/README.md` for the app's pages and hardware boundary.

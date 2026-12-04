@@ -46,7 +46,7 @@ function HarvestPage() {
   )
 }
 
-function Forecast() {
+export function Forecast() {
   const { data, presetOf } = useGrower()
   const { t } = useT()
   const label = useCycleLabel()
@@ -80,7 +80,7 @@ function Forecast() {
   )
 }
 
-function RecordForm() {
+export function RecordForm() {
   const { data, addHarvest, endCycle } = useGrower()
   const { t } = useT()
   const toast = useToast()
