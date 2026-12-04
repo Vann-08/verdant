@@ -83,4 +83,10 @@ The database refuses a rule that exceeds its device's limits.
 Nothing reaches hardware yet: devices are registered, not connected; rules are stored and
 checked but do not run; offsets are recorded but not applied. The device gateway is Phase 6.
 
+Lighting and irrigation are split by role. Operators get Growing Schedule (switch the lights)
+and Irrigation (one-off runs), with the recipe and pulse schedule read-only. Engineers get
+Lighting Configuration and Irrigation Configuration (recipe, schedule, pulses), without manual
+switching. A grower's own garden keeps both on one page. The data source is set on MQTT
+Monitoring; System Diagnostics links there.
+
 See `apps/web/README.md` for the app's pages and hardware boundary.

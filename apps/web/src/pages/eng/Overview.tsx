@@ -7,6 +7,7 @@ import { PageHeader, SectionTitle, SourceTag, StatusMark } from '../../component
 import { SENSOR_STATUS_LABEL, type SensorStatus } from '../../lib/facility'
 import { METRIC_META } from '../../services/sensors'
 import { numLocale, useT } from '../../i18n'
+import { DataSourcePanel } from '../../components/DataSourcePanel'
 import { calibrationsDue, EngGate, KIND_LABEL, NotConnected, placeName, useEngineering } from './shared'
 
 const STATUS_MARK: Record<SensorStatus, 'ok' | 'warn' | 'crit' | 'idle'> = { normal: 'ok', warning: 'warn', critical: 'crit', offline: 'crit', standby: 'idle' }
@@ -91,10 +92,8 @@ export function TechnicalOverview() {
 /** Engineer: where device messages will appear, and the topics each device will use. */
 export function MqttMonitoring() {
   const eng = useEngineering()
-  const { workspace } = useSession()
-  const { state } = useApp()
+  const { workspace, can } = useSession()
   const { t } = useT()
-  const source = state.settings.dataSource
   const topicId = (d: Device) => (d.hardwareId || d.id.slice(0, 8)).toLowerCase()
   const wsSlug = workspace!.id.slice(0, 8)
   return (
@@ -102,12 +101,8 @@ export function MqttMonitoring() {
       <PageHeader title={t('MQTT Monitoring')} lede={t('Live topics and messages from connected devices, and the topic each registered device will publish to.')} />
       <NotConnected text="No broker is connected, so no messages arrive. Live MQTT traffic appears here once the device gateway arrives in Phase 6." />
       <section aria-labelledby="src-h">
-        <SectionTitle id="src-h" aside={<a href="#/engineer/diagnostics" className="inline-flex items-center gap-1 text-[12.5px] font-medium text-botanical hover:underline">{t('Change in System Diagnostics')}<ArrowUpRight className="size-3.5" /></a>}>{t('Data source')}</SectionTitle>
-        <dl className="grid grid-cols-1 gap-x-8 gap-y-2 rounded-md border border-line bg-paper px-5 py-4 text-[13px] sm:grid-cols-3">
-          <div><dt className="k">{t('Source')}</dt><dd className="mt-0.5 font-medium">{t(SOURCE_LABEL[source])}</dd></div>
-          <div><dt className="k">{t('Endpoint')}</dt><dd className="num mt-0.5">{source === 'mock' ? '–' : state.settings.endpoint || t('Not set')}</dd></div>
-          <div><dt className="k">{t('Broker')}</dt><dd className="mt-0.5"><StatusMark status="idle" label={t('Not connected')} /></dd></div>
-        </dl>
+        <SectionTitle id="src-h" aside={<span className="inline-flex items-center gap-2 text-[12.5px] text-ink-3">{t('Broker')} <StatusMark status="idle" label={t('Not connected')} /></span>}>{t('Data source')}</SectionTitle>
+        <DataSourcePanel editable={can('device.configure')} />
       </section>
       <section aria-labelledby="msgs-h">
         <SectionTitle id="msgs-h">{t('Messages')}</SectionTitle>

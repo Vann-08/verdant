@@ -136,8 +136,8 @@ function ViewFor({ view, item, go }: { view: View; item: NavItem; go: (p: PageKe
     case 'overview': return <Overview go={go} />
     case 'library': return <Library go={go} />
     case 'environment': return <Environment />
-    case 'lighting': return <Lighting />
-    case 'irrigation': return <Irrigation />
+    case 'lighting': return <Lighting mode={view.mode} />
+    case 'irrigation': return <Irrigation mode={view.mode} />
     case 'growth': return <Growth />
     case 'analytics': return <Analytics />
     case 'settings': return <SettingsPage />
