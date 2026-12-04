@@ -196,22 +196,22 @@ function TabBar({ nav, onMore }: { nav: NavProps; onMore: () => void }) {
   const { t } = useT()
   const tabs = nav.items.filter((i) => i.tab).slice(0, 4)
   const activeInTabs = tabs.some((i) => i.key === nav.active)
-  const cell = 'flex min-h-[56px] flex-1 flex-col items-center justify-center gap-1 px-1 text-[10.5px] font-medium leading-tight'
+  const cell = 'flex min-h-[56px] flex-1 flex-col items-center justify-start gap-1 px-0.5 pb-1.5 pt-2 text-[10.5px] font-medium leading-tight'
   return (
     <nav aria-label={t('Main screens')} className="fixed inset-x-0 bottom-0 z-40 border-t border-white/8 bg-forest pb-[env(safe-area-inset-bottom,0px)]">
       <ul className="flex">
         {tabs.map(({ key, label, icon: Icon }) => {
           const active = nav.active === key
           return (
-            <li key={key} className="flex flex-1">
+            <li key={key} className="flex min-w-0 flex-1">
               <button onClick={() => nav.onNavigate(key)} aria-current={active ? 'page' : undefined} className={`${cell} ${active ? 'text-lime' : 'text-sage/80'}`}>
                 <Icon className="size-5" strokeWidth={1.75} />
-                <span className="line-clamp-1 text-center">{t(label)}</span>
+                <span className="line-clamp-2 text-center">{t(label)}</span>
               </button>
             </li>
           )
         })}
-        <li className="flex flex-1">
+        <li className="flex min-w-0 flex-1">
           <button onClick={onMore} className={`${cell} ${activeInTabs ? 'text-sage/80' : 'text-lime'}`} aria-label={t('More screens')}>
             <MoreHorizontal className="size-5" strokeWidth={1.75} />
             <span>{t('More')}</span>
