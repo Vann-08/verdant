@@ -53,4 +53,22 @@ Still local in Phase 1: the growing cycle, targets, lighting, irrigation, settin
 custom presets are saved per workspace in the browser. They move into server tables in
 Phases 3 and 4. A new organization starts from the sample lettuce setup.
 
+## Phase 2 and 3
+
+Phase 2: five role experiences (Grower, Operator, Manager, Engineer, Platform Admin), routes
+`#/<experience>/<screen>`, a role switcher, a tablet icon rail and a phone tab bar.
+
+Phase 3: the Grower experience. Several growing cycles at once, a care schedule generated
+from each plant preset, plant health checks with manual readings and photos, and harvest
+forecasts and records. In cloud mode these live in `growing_cycles`, `care_tasks`,
+`plant_health` and `harvests` under row-level security; in local mode they stay in the browser.
+
+## Phase 4
+
+Operator: Growing Rooms, Growing Zones, Daily Activities (shift tasks by room and an activity
+log with who did what) and Harvest Records. Manager: Business Overview, Facility Management
+(facilities, rooms, zones), Harvest Forecast, Resource Consumption (estimated from presets
+until meters are connected), Employee Management (add existing accounts by email, roles
+scoped to a facility or room) and Reports (CSV exports).
+
 See `apps/web/README.md` for the app's pages and hardware boundary.

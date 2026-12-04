@@ -165,3 +165,94 @@ select t.as_user('00000000-0000-0000-0000-00000000000c');
 select t.ok(not exists (select 1 from my_roles((select org from ctx))), 'Outsiders hold no roles in the organization');
 select t.ok(public.is_platform_admin() = false, 'Ordinary users are not platform admins');
 reset role;
+
+-- 11. Phase 3: growing cycles, care tasks, plant health and harvests.
+set role authenticated;
+-- Citra, a home grower, starts a cycle in her personal Main zone.
+select t.as_user('00000000-0000-0000-0000-00000000000c');
+insert into growing_cycles (workspace_id, facility_id, room_id, zone_id, preset_id, preset_name, plant_count, planting_date, created_by)
+  select workspace_id, facility_id, room_id, id, 'basil', 'Basil', 6, current_date - 10, '00000000-0000-0000-0000-00000000000a' from growing_zones;
+select t.ok((select created_by from growing_cycles) = '00000000-0000-0000-0000-00000000000c', 'The creator is the signed-in user, whatever the client sends');
+insert into care_tasks (workspace_id, facility_id, room_id, cycle_id, task_key, due_on, done_at)
+  select workspace_id, facility_id, room_id, id, 'water:' || to_char(current_date, 'YYYY-MM-DD'), current_date, now() from growing_cycles;
+select t.ok((select done_by from care_tasks) = '00000000-0000-0000-0000-00000000000c', 'Completing a reminder records who did it');
+select t.refused($$
+  insert into care_tasks (workspace_id, facility_id, room_id, cycle_id, task_key, due_on, done_at)
+  select workspace_id, facility_id, room_id, id, 'water:' || to_char(current_date, 'YYYY-MM-DD'), current_date, now() from growing_cycles
+$$, 'A reminder is completed only once');
+insert into plant_health (workspace_id, facility_id, room_id, cycle_id, observed_on, condition, symptoms, ph)
+  select workspace_id, facility_id, room_id, id, current_date, 'fair', '{yellowing}', 6.4 from growing_cycles;
+insert into harvests (workspace_id, facility_id, room_id, cycle_id, harvested_on, weight_g)
+  select workspace_id, facility_id, room_id, id, current_date, 180 from growing_cycles;
+select t.refused($$ update growing_cycles set zone_id = gen_random_uuid() $$, 'A cycle cannot be moved to another zone');
+select t.refused($$ update harvests set weight_g = 9999 $$, 'Harvest records cannot be edited');
+
+-- Ana sets up a cycle in each of the two Bekasi rooms and re-adds Budi to Room 1.
+select t.as_user('00000000-0000-0000-0000-00000000000a');
+select t.ok(not exists (select 1 from growing_cycles), 'Ana cannot see Citra''s cycles');
+select t.ok(not exists (select 1 from plant_health) and not exists (select 1 from harvests) and not exists (select 1 from care_tasks), 'Ana cannot see Citra''s care, health or harvest records');
+insert into growing_cycles (workspace_id, facility_id, room_id, zone_id, preset_id, preset_name, plant_count, planting_date)
+  select z.workspace_id, z.facility_id, z.room_id, z.id, 'lettuce', 'Lettuce', 480, current_date - 20
+  from growing_zones z join growing_rooms r on r.id = z.room_id join facilities f on f.id = z.facility_id
+  where f.name = 'Bekasi Plant';
+insert into workspace_members (workspace_id, user_id) select org, '00000000-0000-0000-0000-00000000000b' from ctx;
+insert into role_grants (workspace_id, user_id, role_id, scope_type, facility_id, room_id, granted_by)
+  select r.workspace_id, '00000000-0000-0000-0000-00000000000b', ro.id, 'room', r.facility_id, r.id, '00000000-0000-0000-0000-00000000000a'
+  from growing_rooms r join facilities f on f.id = r.facility_id, roles ro
+  where f.name = 'Bekasi Plant' and r.name = 'Room 1' and ro.key = 'operator' and ro.workspace_id is null;
+create temp table room2 as select c.id, c.workspace_id, c.facility_id, c.room_id from growing_cycles c join growing_rooms r on r.id = c.room_id where r.name = 'Room 2';
+grant select on room2 to authenticated;
+
+-- Budi, Operator of Room 1, works only in Room 1.
+select t.as_user('00000000-0000-0000-0000-00000000000b');
+select t.ok((select count(*) from growing_cycles c join workspaces w on w.id = c.workspace_id where w.kind = 'organization') = 1, 'Budi sees only the cycle in his room');
+insert into harvests (workspace_id, facility_id, room_id, cycle_id, harvested_on, weight_g, grade)
+  select c.workspace_id, c.facility_id, c.room_id, c.id, current_date, 12500, 'premium'
+  from growing_cycles c join workspaces w on w.id = c.workspace_id where w.kind = 'organization';
+select t.ok(true, 'Operator records a harvest in his room');
+select t.refused($$
+  insert into harvests (workspace_id, facility_id, room_id, cycle_id, harvested_on, weight_g)
+  select workspace_id, facility_id, room_id, id, current_date, 100 from room2
+$$, 'Operator cannot record a harvest in a room he is not assigned to');
+select t.refused($$
+  insert into care_tasks (workspace_id, facility_id, room_id, cycle_id, task_key, title, due_on)
+  select c.workspace_id, c.facility_id, c.room_id, c.id, 'custom', 'Clean the trays', current_date
+  from growing_cycles c join workspaces w on w.id = c.workspace_id where w.kind = 'organization'
+$$, 'Operators cannot create tasks (task.assign)');
+insert into care_tasks (workspace_id, facility_id, room_id, cycle_id, task_key, due_on, done_at)
+  select c.workspace_id, c.facility_id, c.room_id, c.id, 'check:' || to_char(current_date, 'YYYY-MM-DD'), current_date, now()
+  from growing_cycles c join workspaces w on w.id = c.workspace_id where w.kind = 'organization';
+select t.ok(true, 'Operators can complete reminders in their room');
+select t.refused($$
+  insert into care_tasks (workspace_id, facility_id, room_id, cycle_id, task_key, due_on)
+  select c.workspace_id, c.facility_id, c.room_id, c.id, 'feed:2026-01-01', current_date
+  from growing_cycles c join workspaces w on w.id = c.workspace_id where w.kind = 'organization'
+$$, 'A generated reminder can only be stored as done');
+
+-- Ana, the Manager, sees all of it, with actors in the audit log.
+select t.as_user('00000000-0000-0000-0000-00000000000a');
+select t.ok((select count(*) from room2) = 1, 'Fixture: one cycle in Bekasi Room 2');
+select t.ok((select sum(weight_g) from harvests) = 12500, 'Manager sees the harvest Budi recorded');
+select t.ok((select recorded_by from harvests) = '00000000-0000-0000-0000-00000000000b', 'The harvest is attributed to Budi');
+select t.ok(exists (select 1 from audit_log where entity = 'harvests' and actor_id = '00000000-0000-0000-0000-00000000000b'), 'Harvests are audited with the actor');
+reset role;
+
+-- 12. Phase 4: adding people by email.
+set role authenticated;
+select t.as_user('00000000-0000-0000-0000-00000000000b');
+select t.refused($$ select * from workspace_people((select org from ctx)) $$, 'Operators cannot list members with emails');
+select t.refused($$ select add_member_by_email((select org from ctx), 'citra@example.test', 'operator') $$, 'Operators cannot add people');
+select t.as_user('00000000-0000-0000-0000-00000000000a');
+select t.ok((select count(*) from workspace_people((select org from ctx))) = 2, 'Manager lists both members');
+select t.ok(exists (select 1 from workspace_people((select org from ctx)) where email = 'budi@example.test'), 'Manager sees member emails');
+select t.refused($$ select add_member_by_email((select org from ctx), 'nobody@example.test', 'operator') $$, 'Unknown emails are refused');
+select t.refused($$ select add_member_by_email((select org from ctx), 'ANA@example.test', 'engineer') $$, 'Nobody adds roles to themselves by email');
+select t.refused($$ select add_member_by_email((select id from workspaces where kind = 'personal'), 'citra@example.test', 'operator') $$, 'Personal workspaces stay personal');
+select add_member_by_email((select org from ctx), ' Citra@Example.test ', 'engineer', 'facility', (select id from facilities where name = 'Bogor Plant'));
+select t.as_user('00000000-0000-0000-0000-00000000000c');
+select t.ok((select array_agg(role_key) from my_roles((select org from ctx))) = array['engineer'], 'Citra joined as Engineer');
+select t.ok((select count(*) from growing_rooms r join workspaces w on w.id = r.workspace_id where w.kind = 'organization') = 1, 'Citra sees only the Bogor room');
+select t.ok(not exists (select 1 from growing_cycles c join workspaces w on w.id = c.workspace_id where w.kind = 'organization'), 'Engineers do not see Bekasi cycles');
+select t.as_user('00000000-0000-0000-0000-00000000000a');
+select t.ok(exists (select 1 from audit_log where entity = 'role_grants' and after ->> 'user_id' = '00000000-0000-0000-0000-00000000000c' and actor_id = '00000000-0000-0000-0000-00000000000a'), 'Adding by email is audited with the manager as actor');
+reset role;

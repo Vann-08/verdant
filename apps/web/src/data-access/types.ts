@@ -1,4 +1,6 @@
 import type { BuiltInRole, PermissionGrant } from '@verdant/domain/permissions'
+import type { Person, Scope, Structure } from '../domain/org'
+import type { CareRecord, CycleStatus, GardenCycle, GrowerData, HarvestRecord, HealthEntry, NewCycle, NewHarvest, NewHealthEntry } from '../domain/grower'
 
 /**
  * Data-access contracts. Pages and stores talk only to these interfaces, never
@@ -38,6 +40,51 @@ export interface IdentityRepo {
   /** Built-in roles the user holds in a workspace (any scope). Decides which experiences they can open. */
   myRoles(workspaceId: string): Promise<BuiltInRole[]>
   isPlatformAdmin(): Promise<boolean>
+  /** Grower records (Phase 3) in the same backend as this identity. */
+  readonly grower: GrowerRepo
+  /** Facility layout and people (Phase 4). */
+  readonly org: OrgRepo
+}
+
+/**
+ * The organization's layout and its people (Phase 4). Local mode has one fixed
+ * room and one person, so `editable` is false there.
+ */
+export interface OrgRepo {
+  readonly editable: boolean
+  structure(workspaceId: string): Promise<Structure>
+  addFacility(workspaceId: string, name: string): Promise<void>
+  addRoom(workspaceId: string, facilityId: string, name: string): Promise<void>
+  addZone(workspaceId: string, facilityId: string, roomId: string, name: string, areaM2: number | null): Promise<void>
+  rename(kind: 'facility' | 'room' | 'zone', id: string, name: string): Promise<void>
+  remove(kind: 'facility' | 'room' | 'zone', id: string): Promise<void>
+  people(workspaceId: string): Promise<Person[]>
+  addPerson(workspaceId: string, email: string, roleKey: string, scope: Scope): Promise<void>
+  grant(workspaceId: string, userId: string, roleKey: string, scope: Scope): Promise<void>
+  revoke(grantId: string): Promise<void>
+  removePerson(workspaceId: string, userId: string): Promise<void>
+}
+
+/**
+ * Growing cycles, care, plant health and harvests (Phase 3). In cloud mode
+ * these are server tables under row-level security; in local mode they stay
+ * in this browser. Methods throw with a readable message when refused.
+ */
+export interface GrowerRepo {
+  load(workspaceId: string): Promise<GrowerData>
+  createCycle(workspaceId: string, input: NewCycle): Promise<GardenCycle>
+  endCycle(workspaceId: string, cycle: GardenCycle, status: Exclude<CycleStatus, 'active'>, endedOn: string): Promise<GardenCycle>
+  /** Marks a generated reminder done. */
+  completeReminder(workspaceId: string, cycle: GardenCycle, taskKey: string, dueOn: string): Promise<CareRecord>
+  addTask(workspaceId: string, cycle: GardenCycle, title: string, dueOn: string): Promise<CareRecord>
+  /** Ticks a custom task on or off. */
+  setTaskDone(workspaceId: string, record: CareRecord, done: boolean): Promise<CareRecord>
+  /** Deletes a custom task, or un-does a completed reminder. */
+  removeCare(workspaceId: string, record: CareRecord): Promise<void>
+  addHealth(workspaceId: string, cycle: GardenCycle, entry: NewHealthEntry): Promise<HealthEntry>
+  removeHealth(workspaceId: string, entry: HealthEntry): Promise<void>
+  addHarvest(workspaceId: string, cycle: GardenCycle, record: NewHarvest): Promise<HarvestRecord>
+  removeHarvest(workspaceId: string, record: HarvestRecord): Promise<void>
 }
 
 /**

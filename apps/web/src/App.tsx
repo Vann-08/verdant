@@ -6,6 +6,15 @@ import { Shell, type NavProps } from './components/layout/Shell'
 import { itemForPage, NAVIGATION, parseHash, toHash, type Experience, type NavItem, type View } from './app/navigation'
 import { PlannedPage } from './app/PlannedPage'
 import { PermissionsMatrix } from './app/PermissionsMatrix'
+import { GrowerProvider } from './store/GrowerStore'
+import GrowerCycles from './pages/grower/Cycles'
+import GrowerCare from './pages/grower/Care'
+import GrowerHealth from './pages/grower/Health'
+import GrowerHarvest from './pages/grower/Harvest'
+import { Rooms, Zones } from './pages/ops/RoomsZones'
+import { Activities, HarvestRecords } from './pages/ops/Activities'
+import { Business, HarvestForecast, Resources } from './pages/ops/ManagerInsights'
+import { Facilities, People, Reports } from './pages/ops/ManagerAdmin'
 import Overview from './pages/Overview'
 import Library from './pages/Library'
 import Environment from './pages/Environment'
@@ -95,7 +104,25 @@ function Router() {
 
 function ViewFor({ view, item, go }: { view: View; item: NavItem; go: (p: PageKey) => void }) {
   if (view.kind === 'planned') return <PlannedPage item={item} phase={view.phase} summary={view.summary} />
-  if (view.kind === 'role-page') return <PermissionsMatrix />
+  if (view.kind === 'role-page') {
+    switch (view.page) {
+      case 'permissions-matrix': return <PermissionsMatrix />
+      case 'grower-cycles': return <GrowerCycles />
+      case 'grower-care': return <GrowerCare />
+      case 'grower-health': return <GrowerHealth />
+      case 'grower-harvest': return <GrowerHarvest />
+      case 'ops-rooms': return <Rooms />
+      case 'ops-zones': return <Zones />
+      case 'ops-activities': return <Activities />
+      case 'ops-harvests': return <HarvestRecords />
+      case 'mgr-business': return <Business />
+      case 'mgr-facilities': return <Facilities />
+      case 'mgr-forecast': return <HarvestForecast />
+      case 'mgr-resources': return <Resources />
+      case 'mgr-people': return <People />
+      case 'mgr-reports': return <Reports />
+    }
+  }
   switch (view.page) {
     case 'overview': return <Overview go={go} />
     case 'library': return <Library go={go} />
@@ -121,7 +148,9 @@ function Gate() {
   if (status !== 'ready' || !workspace) return <Splash />
   return (
     <AppProvider key={workspace.id} workspaceId={workspace.id}>
-      <Router />
+      <GrowerProvider workspaceId={workspace.id}>
+        <Router />
+      </GrowerProvider>
     </AppProvider>
   )
 }
