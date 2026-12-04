@@ -1,23 +1,23 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import {
-  Bell, ChevronsLeft, ChevronsRight, Droplets, Gauge, Leaf, LineChart, Menu, Settings2, Sprout, SunMedium, ThermometerSun, X,
-} from 'lucide-react'
-import type { PageKey } from '../../domain/types'
+import { Bell, Check, ChevronDown, ChevronsLeft, ChevronsRight, MoreHorizontal, X } from 'lucide-react'
 import { useApp, useDerived } from '../../store/AppStore'
 import { PlantArt } from '../viz/PlantArt'
 import { locale, useT, type Lang } from '../../i18n'
 import { AccountMenu, WorkspaceSwitcher } from './WorkspaceMenu'
+import { EXPERIENCE_ICON, EXPERIENCES, type Experience, type NavItem } from '../../app/navigation'
 
-export const NAV: { key: PageKey; label: string; icon: typeof Gauge }[] = [
-  { key: 'overview', label: 'Overview', icon: Gauge },
-  { key: 'library', label: 'Plant Library', icon: Sprout },
-  { key: 'environment', label: 'Growing Environment', icon: ThermometerSun },
-  { key: 'lighting', label: 'Lighting Control', icon: SunMedium },
-  { key: 'irrigation', label: 'Irrigation System', icon: Droplets },
-  { key: 'growth', label: 'Growth Monitoring', icon: Leaf },
-  { key: 'analytics', label: 'Analytics & Reports', icon: LineChart },
-  { key: 'settings', label: 'System Settings', icon: Settings2 },
-]
+/** phone < 640 px: bottom tab bar · tablet 640–1023 px: icon rail · desktop: full sidebar */
+type Size = 'phone' | 'tablet' | 'desktop'
+function useSize(): Size {
+  const get = (): Size => (typeof window === 'undefined' ? 'desktop' : window.innerWidth < 640 ? 'phone' : window.innerWidth < 1024 ? 'tablet' : 'desktop')
+  const [size, setSize] = useState<Size>(get)
+  useEffect(() => {
+    const h = () => setSize(get())
+    window.addEventListener('resize', h)
+    return () => window.removeEventListener('resize', h)
+  }, [])
+  return size
+}
 
 function Wordmark({ compact }: { compact?: boolean }) {
   return (
@@ -32,34 +32,101 @@ function Wordmark({ compact }: { compact?: boolean }) {
   )
 }
 
-function Sidebar({ page, go, collapsed, setCollapsed, mobileOpen, closeMobile }: {
-  page: PageKey; go: (p: PageKey) => void; collapsed: boolean; setCollapsed: (v: boolean) => void; mobileOpen: boolean; closeMobile: () => void
+export interface NavProps {
+  experience: Experience
+  experiences: Experience[]
+  items: NavItem[]
+  active: string
+  onNavigate: (item: string) => void
+  onSwitch: (e: Experience) => void
+}
+
+/** Lists the experiences this person holds. Hidden when they hold only one. */
+function RoleSwitcher({ experience, experiences, onSwitch, compact, tone = 'dark' }: Pick<NavProps, 'experience' | 'experiences' | 'onSwitch'> & { compact?: boolean; tone?: 'dark' | 'light' }) {
+  const { t } = useT()
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const h = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
+    document.addEventListener('mousedown', h)
+    return () => document.removeEventListener('mousedown', h)
+  }, [open])
+  const meta = EXPERIENCES.find((e) => e.key === experience)!
+  const Icon = EXPERIENCE_ICON[experience]
+  const many = experiences.length > 1
+  const dark = tone === 'dark'
+  return (
+    <div className="relative" ref={ref}>
+      <button onClick={() => many && setOpen(!open)} aria-haspopup={many ? 'menu' : undefined} aria-expanded={many ? open : undefined}
+        title={compact ? t(meta.label) : t('Switch role')} disabled={!many}
+        className={`flex w-full items-center gap-2.5 rounded-[4px] text-left transition-colors disabled:cursor-default ${compact ? 'h-10 justify-center' : 'px-3 py-2'}
+          ${dark ? 'border border-white/10 bg-forest-2 text-ivory enabled:hover:border-lime/30' : 'border border-line bg-paper text-ink enabled:hover:border-line-2'}`}>
+        <Icon className={`size-4 shrink-0 ${dark ? 'text-lime' : 'text-botanical'}`} strokeWidth={1.75} />
+        {!compact && (
+          <span className="min-w-0 flex-1">
+            <span className={`block text-[11px] ${dark ? 'text-sage/80' : 'text-ink-3'}`}>{t('Viewing as')}</span>
+            <span className="block truncate text-[13.5px] font-semibold">{t(meta.label)}</span>
+          </span>
+        )}
+        {!compact && many && <ChevronDown className={`size-4 shrink-0 ${dark ? 'text-sage' : 'text-ink-3'}`} />}
+      </button>
+      {open && (
+        <div role="menu" className={`anim-rise absolute z-[60] mt-1.5 w-[260px] overflow-hidden rounded-md border border-line bg-paper py-1 text-ink shadow-[0_18px_40px_-16px_rgb(20_43_36/.35)] ${compact ? 'left-full top-0 ml-2 mt-0' : 'left-0'}`}>
+          {experiences.map((k) => {
+            const m = EXPERIENCES.find((e) => e.key === k)!
+            const I = EXPERIENCE_ICON[k]
+            return (
+              <button key={k} role="menuitemradio" aria-checked={k === experience} onClick={() => { setOpen(false); onSwitch(k) }}
+                className="flex w-full items-center gap-3 px-3.5 py-2.5 text-left hover:bg-ivory">
+                <span className="grid size-8 shrink-0 place-items-center rounded bg-forest-2 text-lime"><I className="size-4" strokeWidth={1.75} /></span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[13.5px] font-medium">{t(m.label)}</span>
+                  <span className="block text-[11.5px] text-ink-3">{t(m.blurb)}</span>
+                </span>
+                {k === experience && <Check className="size-4 text-botanical" />}
+              </button>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function Sidebar({ nav, compact, open, size, collapsed, setCollapsed, close }: {
+  nav: NavProps; compact: boolean; open: boolean; size: Size; collapsed: boolean; setCollapsed: (v: boolean) => void; close: () => void
 }) {
   const { preset, state } = useApp()
   const { progress } = useDerived()
   const { t } = useT()
-  const compact = collapsed && !mobileOpen
+  const width = open ? 'w-[280px]' : size === 'phone' ? 'w-[280px]' : compact ? 'w-[76px]' : 'w-[256px]'
+  const hidden = size === 'phone' && !open
+  const growItem = nav.items.find((i) => i.view.kind === 'page' && i.view.page === 'growth')
   return (
     <>
-      {mobileOpen && <div className="anim-fade fixed inset-0 z-40 bg-forest/50 lg:hidden" onClick={closeMobile} />}
+      {open && <div className="anim-fade fixed inset-0 z-40 bg-forest/50" onClick={close} />}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex flex-col bg-forest text-sage transition-[width,transform] duration-300 ease-[var(--ease-out-quart)]
-          ${compact ? 'lg:w-[76px]' : 'lg:w-[256px]'} w-[272px] ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
-        aria-label={t("Main navigation")}
+        className={`fixed inset-y-0 left-0 z-50 flex flex-col bg-forest text-sage transition-[width,transform] duration-300 ease-[var(--ease-out-quart)] ${width} ${hidden ? '-translate-x-full' : 'translate-x-0'}`}
+        aria-label={t('Main navigation')} inert={hidden || undefined}
       >
-        <div className={`flex h-16 items-center border-b border-white/8 ${compact ? 'justify-center px-0' : 'justify-between px-5'}`}>
+        <div className={`flex h-16 shrink-0 items-center border-b border-white/8 ${compact ? 'justify-center px-0' : 'justify-between px-5'}`}>
           <Wordmark compact={compact} />
-          <button className="text-sage hover:text-ivory lg:hidden" onClick={closeMobile} aria-label={t("Close menu")}><X className="size-5" /></button>
+          {open && <button className="text-sage hover:text-ivory" onClick={close} aria-label={t('Close menu')}><X className="size-5" /></button>}
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-3 py-4">
+        <div className="px-3 pt-4">
+          <RoleSwitcher experience={nav.experience} experiences={nav.experiences} onSwitch={(e) => { nav.onSwitch(e); close() }} compact={compact} />
+        </div>
+
+        <nav className="flex-1 overflow-y-auto px-3 py-3">
           <ul className="space-y-0.5">
-            {NAV.map(({ key, label, icon: Icon }) => {
-              const active = page === key
+            {nav.items.map(({ key, label, icon: Icon, view }) => {
+              const active = nav.active === key
               return (
                 <li key={key}>
                   <button
-                    onClick={() => { go(key); closeMobile() }}
+                    onClick={() => { nav.onNavigate(key); close() }}
                     title={compact ? t(label) : undefined}
                     aria-current={active ? 'page' : undefined}
                     className={`group relative flex h-10 w-full items-center gap-3 rounded-[4px] text-[13.5px] transition-colors
@@ -67,7 +134,8 @@ function Sidebar({ page, go, collapsed, setCollapsed, mobileOpen, closeMobile }:
                   >
                     <span className={`absolute left-0 top-2 bottom-2 w-[3px] rounded-r bg-lime transition-opacity ${active ? 'opacity-100' : 'opacity-0'}`} />
                     <Icon className={`size-[18px] shrink-0 ${active ? 'text-lime' : 'text-sage/80 group-hover:text-sage'}`} strokeWidth={1.75} />
-                    {!compact && <span className="truncate">{t(label)}</span>}
+                    {!compact && <span className="min-w-0 flex-1 truncate text-left">{t(label)}</span>}
+                    {!compact && view.kind === 'planned' && <span className="rounded-[3px] border border-white/10 px-1.5 text-[10.5px] text-sage/70">{view.phase ? t('Phase {n}', { n: view.phase }) : t('Planned')}</span>}
                   </button>
                 </li>
               )
@@ -75,42 +143,82 @@ function Sidebar({ page, go, collapsed, setCollapsed, mobileOpen, closeMobile }:
           </ul>
         </nav>
 
-        {/* Current crop: always visible context for every page */}
-        <button
-          onClick={() => { go('growth'); closeMobile() }}
-          className={`mx-3 mb-3 rounded-md border border-white/8 bg-forest-2 text-left transition-colors hover:border-lime/30 ${compact ? 'p-1.5' : 'p-3'}`}
-          title={compact ? t('{name}, day {d}', { name: preset.commonName, d: progress.dap }) : undefined}
-        >
-          <div className="flex items-center gap-3">
-            <div className="grid size-11 shrink-0 place-items-center rounded bg-forest-3">
-              <PlantArt id={preset.art} tone={preset.tone} className="size-10" pot={false} />
+        {/* Current crop: always visible context, when this role has a crop page */}
+        {growItem && (
+          <button
+            onClick={() => { nav.onNavigate(growItem.key); close() }}
+            className={`mx-3 mb-3 rounded-md border border-white/8 bg-forest-2 text-left transition-colors hover:border-lime/30 ${compact ? 'p-1.5' : 'p-3'}`}
+            title={compact ? t('{name}, day {d}', { name: preset.commonName, d: progress.dap }) : undefined}
+          >
+            <div className="flex items-center gap-3">
+              <div className="grid size-11 shrink-0 place-items-center rounded bg-forest-3">
+                <PlantArt id={preset.art} tone={preset.tone} className="size-10" pot={false} />
+              </div>
+              {!compact && (
+                <div className="min-w-0">
+                  <p className="truncate text-[13px] font-semibold text-ivory">{t(preset.commonName)}</p>
+                  <p className="num text-[12px] text-sage">{t('Day {d}, {phase}', { d: progress.dap, phase: progress.phase.label })}</p>
+                </div>
+              )}
             </div>
             {!compact && (
-              <div className="min-w-0">
-                <p className="truncate text-[13px] font-semibold text-ivory">{t(preset.commonName)}</p>
-                <p className="num text-[12px] text-sage">{t('Day {d}, {phase}', { d: progress.dap, phase: progress.phase.label })}</p>
+              <div className="mt-3">
+                <div className="h-1 overflow-hidden rounded-full bg-white/10">
+                  <div className="h-full rounded-full bg-lime transition-[width] duration-700" style={{ width: `${progress.pct}%` }} />
+                </div>
+                <p className="num mt-1.5 text-[11.5px] text-sage/80">{t('{p} plants in {z} zones', { p: state.cycle.plantCount, z: state.cycle.zoneIds.length })}</p>
               </div>
             )}
-          </div>
-          {!compact && (
-            <div className="mt-3">
-              <div className="h-1 overflow-hidden rounded-full bg-white/10">
-                <div className="h-full rounded-full bg-lime transition-[width] duration-700" style={{ width: `${progress.pct}%` }} />
-              </div>
-              <p className="num mt-1.5 text-[11.5px] text-sage/80">{t('{p} plants in {z} zones', { p: state.cycle.plantCount, z: state.cycle.zoneIds.length })}</p>
-            </div>
-          )}
-        </button>
+          </button>
+        )}
 
-        <button
-          onClick={() => setCollapsed(!collapsed)}
-          className="hidden h-11 items-center justify-center gap-2 border-t border-white/8 text-[12px] text-sage/80 hover:text-ivory lg:flex"
-          aria-label={t(collapsed ? 'Expand sidebar' : 'Collapse sidebar')}
-        >
-          {collapsed ? <ChevronsRight className="size-4" /> : <><ChevronsLeft className="size-4" /> {t('Collapse')}</>}
-        </button>
+        {size === 'desktop' && !open && (
+          <button
+            onClick={() => setCollapsed(!collapsed)}
+            className="flex h-11 shrink-0 items-center justify-center gap-2 border-t border-white/8 text-[12px] text-sage/80 hover:text-ivory"
+            aria-label={t(collapsed ? 'Expand sidebar' : 'Collapse sidebar')}
+          >
+            {collapsed ? <ChevronsRight className="size-4" /> : <><ChevronsLeft className="size-4" /> {t('Collapse')}</>}
+          </button>
+        )}
+        {size === 'tablet' && !open && (
+          <button onClick={() => setCollapsed(false)} className="flex h-11 shrink-0 items-center justify-center border-t border-white/8 text-sage/80 hover:text-ivory" aria-label={t('Expand sidebar')}>
+            <ChevronsRight className="size-4" />
+          </button>
+        )}
       </aside>
     </>
+  )
+}
+
+/** Phone: four main screens of the role plus More, which opens the full menu. */
+function TabBar({ nav, onMore }: { nav: NavProps; onMore: () => void }) {
+  const { t } = useT()
+  const tabs = nav.items.filter((i) => i.tab).slice(0, 4)
+  const activeInTabs = tabs.some((i) => i.key === nav.active)
+  const cell = 'flex min-h-[56px] flex-1 flex-col items-center justify-center gap-1 px-1 text-[10.5px] font-medium leading-tight'
+  return (
+    <nav aria-label={t('Main screens')} className="fixed inset-x-0 bottom-0 z-40 border-t border-white/8 bg-forest pb-[env(safe-area-inset-bottom,0px)]">
+      <ul className="flex">
+        {tabs.map(({ key, label, icon: Icon }) => {
+          const active = nav.active === key
+          return (
+            <li key={key} className="flex flex-1">
+              <button onClick={() => nav.onNavigate(key)} aria-current={active ? 'page' : undefined} className={`${cell} ${active ? 'text-lime' : 'text-sage/80'}`}>
+                <Icon className="size-5" strokeWidth={1.75} />
+                <span className="line-clamp-1 text-center">{t(label)}</span>
+              </button>
+            </li>
+          )
+        })}
+        <li className="flex flex-1">
+          <button onClick={onMore} className={`${cell} ${activeInTabs ? 'text-sage/80' : 'text-lime'}`} aria-label={t('More screens')}>
+            <MoreHorizontal className="size-5" strokeWidth={1.75} />
+            <span>{t('More')}</span>
+          </button>
+        </li>
+      </ul>
+    </nav>
   )
 }
 
@@ -210,24 +318,26 @@ function LangSwitch() {
   )
 }
 
-export function Shell({ page, go, children }: { page: PageKey; go: (p: PageKey) => void; children: ReactNode }) {
+export function Shell({ nav, title, children }: { nav: NavProps; title: string; children: ReactNode }) {
   const { state } = useApp()
   const { t } = useT()
+  const size = useSize()
   const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem('verdant.sidebar') === '1' } catch { return false } })
-  const [mobileOpen, setMobileOpen] = useState(false)
+  const [open, setOpen] = useState(false) // tablet: rail expanded over content · phone: More drawer
   useEffect(() => { try { localStorage.setItem('verdant.sidebar', collapsed ? '1' : '0') } catch { /* ignore */ } }, [collapsed])
-  const current = NAV.find((n) => n.key === page)!
+  useEffect(() => { setOpen(false) }, [size])
+  // On a tablet the rail's expand button opens the full menu over the content instead.
+  const setCollapsedFor = (v: boolean) => { if (size === 'tablet') setOpen(!v); else setCollapsed(v) }
+  const compact = !open && (size === 'tablet' || (size === 'desktop' && collapsed))
+  const pad = size === 'phone' ? '' : size === 'tablet' ? 'pl-[76px]' : collapsed ? 'pl-[76px]' : 'pl-[256px]'
   return (
     <div className="min-h-screen">
-      <Sidebar page={page} go={go} collapsed={collapsed} setCollapsed={setCollapsed} mobileOpen={mobileOpen} closeMobile={() => setMobileOpen(false)} />
-      <div className={`transition-[padding] duration-300 ease-[var(--ease-out-quart)] ${collapsed ? 'lg:pl-[76px]' : 'lg:pl-[256px]'}`}>
+      <Sidebar nav={nav} compact={compact} open={open} size={size} collapsed={collapsed} setCollapsed={setCollapsedFor} close={() => setOpen(false)} />
+      <div className={`transition-[padding] duration-300 ease-[var(--ease-out-quart)] ${pad} ${size === 'phone' ? 'pb-[calc(64px+env(safe-area-inset-bottom,0px))]' : ''}`}>
         <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-line bg-ivory/92 px-4 backdrop-blur sm:px-6 lg:px-8">
-          <button className="grid size-9 place-items-center rounded text-ink-2 hover:bg-[#ebeae0] lg:hidden" onClick={() => setMobileOpen(true)} aria-label={t("Open menu")}>
-            <Menu className="size-5" />
-          </button>
           <div className="min-w-0 flex-1">
             <WorkspaceSwitcher subtitle={state.settings.facilityName} />
-            <p className="truncate text-[14px] font-semibold text-ink">{t(current.label)}</p>
+            <p className="truncate text-[14px] font-semibold text-ink">{t(title)}</p>
           </div>
           <Clock />
           <LangSwitch />
@@ -237,6 +347,7 @@ export function Shell({ page, go, children }: { page: PageKey; go: (p: PageKey) 
         </header>
         <main className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">{children}</main>
       </div>
+      {size === 'phone' && <TabBar nav={nav} onMore={() => setOpen(true)} />}
     </div>
   )
 }

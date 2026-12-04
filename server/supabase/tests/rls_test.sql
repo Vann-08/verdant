@@ -155,3 +155,13 @@ select t.ok((select count(*) from workspaces where kind = 'personal') = 1, 'Nobo
 
 reset role;
 
+
+-- 10. Phase 2: my_roles() reports only the caller's own roles.
+set role authenticated;
+select t.as_user('00000000-0000-0000-0000-00000000000a');
+select t.ok((select array_agg(role_key order by role_key) from my_roles((select org from ctx))) = array['manager'], 'Ana holds Manager in the organization');
+select t.ok((select count(*) from my_roles((select org from ctx))) = 1, 'my_roles lists only the caller''s grants');
+select t.as_user('00000000-0000-0000-0000-00000000000c');
+select t.ok(not exists (select 1 from my_roles((select org from ctx))), 'Outsiders hold no roles in the organization');
+select t.ok(public.is_platform_admin() = false, 'Ordinary users are not platform admins');
+reset role;

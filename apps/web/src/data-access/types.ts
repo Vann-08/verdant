@@ -1,4 +1,4 @@
-import type { PermissionGrant } from '@verdant/domain/permissions'
+import type { BuiltInRole, PermissionGrant } from '@verdant/domain/permissions'
 
 /**
  * Data-access contracts. Pages and stores talk only to these interfaces, never
@@ -35,6 +35,9 @@ export interface IdentityRepo {
   /** What the user may do in a workspace. For shaping the UI only; the server re-checks. */
   myPermissions(workspaceId: string): Promise<PermissionGrant[]>
   createOrganization(name: string): Promise<string>
+  /** Built-in roles the user holds in a workspace (any scope). Decides which experiences they can open. */
+  myRoles(workspaceId: string): Promise<BuiltInRole[]>
+  isPlatformAdmin(): Promise<boolean>
 }
 
 /**

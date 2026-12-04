@@ -83,7 +83,7 @@ export default function Growth() {
         </dl>
       </section>
 
-      <section className="grid gap-6 xl:grid-cols-12">
+      <section className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         <div className="rounded-md border border-line bg-paper p-5 xl:col-span-7">
           <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="display text-[20px]">{t('Growth history')}</h2>

@@ -16,8 +16,12 @@ export const localIdentity: IdentityRepo = {
   signUp: async () => { throw new Error('Sign-up is not available in local mode.') },
   signOut: async () => {},
   listWorkspaces: async () => [LOCAL_WORKSPACE],
+  // Local mode is a single-person demo: every experience is open so each can be
+  // tried without an account. Nothing here is a security boundary.
   myPermissions: async (): Promise<PermissionGrant[]> =>
-    ROLE_PERMISSIONS.individual_grower.map((permission) => ({ permission, scopeType: 'workspace', facilityId: null, roomId: null })),
+    [...new Set(Object.values(ROLE_PERMISSIONS).flat())].map((permission) => ({ permission, scopeType: 'workspace', facilityId: null, roomId: null })),
+  myRoles: async () => ['individual_grower', 'operator', 'manager', 'engineer'],
+  isPlatformAdmin: async () => true,
   createOrganization: async () => { throw new Error('Organizations need an account. Connect Supabase to create one.') },
 }
 

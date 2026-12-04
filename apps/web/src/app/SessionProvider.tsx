@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { can as canFn, type Permission, type PermissionGrant, type Target } from '@verdant/domain/permissions'
+import { can as canFn, canAnywhere, type BuiltInRole, type Permission, type PermissionGrant, type Target } from '@verdant/domain/permissions'
+import { EXPERIENCE_OF_ROLE, EXPERIENCES, type Experience } from './navigation'
 import { createIdentity, importV1Into, type IdentityRepo, type SessionUser, type WorkspaceSummary } from '../data-access'
 
 type Status = 'loading' | 'signed-out' | 'ready' | 'error'
@@ -12,6 +13,11 @@ interface SessionCtx {
   workspaces: WorkspaceSummary[]
   workspace: WorkspaceSummary | null
   grants: PermissionGrant[]
+  roles: BuiltInRole[]
+  /** Experiences this user may open in the current workspace, in menu order. */
+  experiences: Experience[]
+  /** True when the permission is held anywhere in the workspace (for showing menu items). */
+  holds: (permission: Permission) => boolean
   /** UI hint only: hides controls the server would refuse anyway. */
   can: (permission: Permission, target?: Target) => boolean
   selectWorkspace: (id: string) => void
@@ -31,6 +37,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [workspaces, setWorkspaces] = useState<WorkspaceSummary[]>([])
   const [workspaceId, setWorkspaceId] = useState<string | null>(() => { try { return localStorage.getItem(LAST_WS) } catch { return null } })
   const [grants, setGrants] = useState<PermissionGrant[]>([])
+  const [roles, setRoles] = useState<BuiltInRole[]>([])
+  const [admin, setAdmin] = useState(false)
   const [importedV1, setImportedV1] = useState(false)
 
   // Pick the backend once, then follow sign-in and sign-out.
@@ -67,20 +75,26 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (!identity || !user || !workspaceId || !workspaces.some((w) => w.id === workspaceId)) return
     let live = true
     try { localStorage.setItem(LAST_WS, workspaceId) } catch { /* ignore */ }
-    identity.myPermissions(workspaceId)
-      .then((g) => { if (live) { setGrants(g); setStatus('ready') } })
+    Promise.all([identity.myPermissions(workspaceId), identity.myRoles(workspaceId), identity.isPlatformAdmin()])
+      .then(([g, r, a]) => { if (live) { setGrants(g); setRoles(r); setAdmin(a); setStatus('ready') } })
       .catch((e: Error) => { if (live) { setError(e.message); setStatus('error') } })
     return () => { live = false }
   }, [identity, user, workspaceId, workspaces])
 
   const workspace = workspaces.find((w) => w.id === workspaceId) ?? null
+  const experiences = useMemo(() => {
+    const held = new Set<Experience>(roles.map((r) => EXPERIENCE_OF_ROLE[r]))
+    if (admin) held.add('admin')
+    return EXPERIENCES.map((e) => e.key).filter((k) => held.has(k))
+  }, [roles, admin])
   const value = useMemo<SessionCtx>(() => ({
-    status, error, identity, user, workspaces, workspace, grants,
+    status, error, identity, user, workspaces, workspace, grants, roles, experiences,
+    holds: (p) => canAnywhere(grants, p),
     can: (p, target) => canFn(grants, p, target),
     selectWorkspace: (id) => { setStatus('loading'); setWorkspaceId(id) },
     refreshWorkspaces,
     importedV1,
-  }), [status, error, identity, user, workspaces, workspace, grants, refreshWorkspaces, importedV1])
+  }), [status, error, identity, user, workspaces, workspace, grants, roles, experiences, refreshWorkspaces, importedV1])
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
