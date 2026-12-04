@@ -6,6 +6,7 @@ import type {
 import { PRESETS, PRESET_MAP, findPreset } from '../data/presets'
 import { sensorSource, type SimContext } from '../services/sensors'
 import { DEFAULT_SETTINGS, defaultCycle, irrigationFromPreset, lightingFromPreset, SPECTRA, targetsFromPreset } from './defaults'
+import { browserState } from '../data-access'
 import { calcDLI, cycleProgress } from '../lib/horticulture'
 
 export interface Notice {
@@ -156,13 +157,11 @@ function reducer(s: AppState, a: Action): AppState {
   }
 }
 
-const STORAGE_KEY = 'verdant.state.v1'
-
-function load(): AppState {
+/** Reads one workspace's saved state through the data-access layer, falling back to defaults. */
+function load(workspaceId: string): AppState {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (raw) {
-      const parsed = JSON.parse(raw) as AppState
+    const parsed = browserState.load(workspaceId) as AppState | null
+    if (parsed) {
       const custom = Array.isArray(parsed?.customPresets) ? parsed.customPresets : []
       if (parsed?.cycle?.presetId && (PRESET_MAP[parsed.cycle.presetId] || custom.some((p) => p.id === parsed.cycle.presetId))) {
         const out: AppState = { ...initialState(), ...parsed, customPresets: custom, settings: { ...DEFAULT_SETTINGS, ...parsed.settings } }
@@ -193,8 +192,9 @@ interface Ctx {
 
 const AppCtx = createContext<Ctx | null>(null)
 
-export function AppProvider({ children }: { children: ReactNode }) {
-  const [state, dispatch] = useReducer(reducer, undefined, load)
+/** Mount with key={workspaceId} so switching workspace starts from that workspace's state. */
+export function AppProvider({ workspaceId, children }: { workspaceId: string; children: ReactNode }) {
+  const [state, dispatch] = useReducer(reducer, workspaceId, load)
   const [live, setLive] = useState<Live>({ snapshot: null, connection: 'degraded', lastUpdate: null })
   const [storageError, setStorageError] = useState<string | null>(null)
   const preset = findPreset(state.cycle.presetId, state.customPresets)
@@ -203,12 +203,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // Persist configuration (not live readings).
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+      browserState.save(workspaceId, state)
       setStorageError(null)
     } catch {
       setStorageError('Browser storage is full. Remove a few observation photos to keep saving changes.')
     }
-  }, [state])
+  }, [state, workspaceId])
 
   const stateRef = useRef(state)
   stateRef.current = state

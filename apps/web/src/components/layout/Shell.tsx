@@ -6,6 +6,7 @@ import type { PageKey } from '../../domain/types'
 import { useApp, useDerived } from '../../store/AppStore'
 import { PlantArt } from '../viz/PlantArt'
 import { locale, useT, type Lang } from '../../i18n'
+import { AccountMenu, WorkspaceSwitcher } from './WorkspaceMenu'
 
 export const NAV: { key: PageKey; label: string; icon: typeof Gauge }[] = [
   { key: 'overview', label: 'Overview', icon: Gauge },
@@ -209,21 +210,6 @@ function LangSwitch() {
   )
 }
 
-function Profile() {
-  const { state } = useApp()
-  const { t } = useT()
-  const initials = state.settings.operator.split(' ').map((s) => s[0]).slice(0, 2).join('')
-  return (
-    <div className="flex items-center gap-2.5 border-l border-line pl-3">
-      <div className="grid size-9 place-items-center rounded-full bg-botanical text-[12.5px] font-semibold text-lime">{initials}</div>
-      <div className="hidden leading-tight xl:block">
-        <p className="text-[13px] font-semibold text-ink">{state.settings.operator}</p>
-        <p className="text-[11.5px] text-ink-3">{t('Head grower')}</p>
-      </div>
-    </div>
-  )
-}
-
 export function Shell({ page, go, children }: { page: PageKey; go: (p: PageKey) => void; children: ReactNode }) {
   const { state } = useApp()
   const { t } = useT()
@@ -240,14 +226,14 @@ export function Shell({ page, go, children }: { page: PageKey; go: (p: PageKey) 
             <Menu className="size-5" />
           </button>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-[12px] text-ink-3">{state.settings.facilityName}</p>
+            <WorkspaceSwitcher subtitle={state.settings.facilityName} />
             <p className="truncate text-[14px] font-semibold text-ink">{t(current.label)}</p>
           </div>
           <Clock />
           <LangSwitch />
           <Connection />
           <Notifications />
-          <Profile />
+          <AccountMenu fallbackName={state.settings.operator} />
         </header>
         <main className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">{children}</main>
       </div>
