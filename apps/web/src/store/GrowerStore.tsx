@@ -27,7 +27,7 @@ interface GrowerCtx {
 }
 
 const Ctx = createContext<GrowerCtx | null>(null)
-const EMPTY: GrowerData = { places: [], cycles: [], care: [], health: [], harvests: [] }
+const EMPTY: GrowerData = { places: [], cycles: [], care: [], health: [], harvests: [], names: {} }
 
 /** Grower records for the current workspace. Mounted inside AppProvider, keyed by workspace. */
 export function GrowerProvider({ workspaceId, children }: { workspaceId: string; children: ReactNode }) {

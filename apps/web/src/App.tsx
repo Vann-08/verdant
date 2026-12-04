@@ -11,6 +11,10 @@ import GrowerCycles from './pages/grower/Cycles'
 import GrowerCare from './pages/grower/Care'
 import GrowerHealth from './pages/grower/Health'
 import GrowerHarvest from './pages/grower/Harvest'
+import { Rooms, Zones } from './pages/ops/RoomsZones'
+import { Activities, HarvestRecords } from './pages/ops/Activities'
+import { Business, HarvestForecast, Resources } from './pages/ops/ManagerInsights'
+import { Facilities, People, Reports } from './pages/ops/ManagerAdmin'
 import Overview from './pages/Overview'
 import Library from './pages/Library'
 import Environment from './pages/Environment'
@@ -107,6 +111,16 @@ function ViewFor({ view, item, go }: { view: View; item: NavItem; go: (p: PageKe
       case 'grower-care': return <GrowerCare />
       case 'grower-health': return <GrowerHealth />
       case 'grower-harvest': return <GrowerHarvest />
+      case 'ops-rooms': return <Rooms />
+      case 'ops-zones': return <Zones />
+      case 'ops-activities': return <Activities />
+      case 'ops-harvests': return <HarvestRecords />
+      case 'mgr-business': return <Business />
+      case 'mgr-facilities': return <Facilities />
+      case 'mgr-forecast': return <HarvestForecast />
+      case 'mgr-resources': return <Resources />
+      case 'mgr-people': return <People />
+      case 'mgr-reports': return <Reports />
     }
   }
   switch (view.page) {

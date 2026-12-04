@@ -1,3 +1,4 @@
+import { supabaseOrg } from './supabaseOrg'
 import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js'
 import type { BuiltInRole, Permission, PermissionGrant } from '@verdant/domain/permissions'
 import { supabaseGrower } from './supabaseGrower'
@@ -68,5 +69,6 @@ export function supabaseIdentity(url: string, anonKey: string): IdentityRepo {
       return data as string
     },
     grower: supabaseGrower(sb),
+    org: supabaseOrg(sb),
   }
 }

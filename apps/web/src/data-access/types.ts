@@ -1,4 +1,5 @@
 import type { BuiltInRole, PermissionGrant } from '@verdant/domain/permissions'
+import type { Person, Scope, Structure } from '../domain/org'
 import type { CareRecord, CycleStatus, GardenCycle, GrowerData, HarvestRecord, HealthEntry, NewCycle, NewHarvest, NewHealthEntry } from '../domain/grower'
 
 /**
@@ -41,6 +42,27 @@ export interface IdentityRepo {
   isPlatformAdmin(): Promise<boolean>
   /** Grower records (Phase 3) in the same backend as this identity. */
   readonly grower: GrowerRepo
+  /** Facility layout and people (Phase 4). */
+  readonly org: OrgRepo
+}
+
+/**
+ * The organization's layout and its people (Phase 4). Local mode has one fixed
+ * room and one person, so `editable` is false there.
+ */
+export interface OrgRepo {
+  readonly editable: boolean
+  structure(workspaceId: string): Promise<Structure>
+  addFacility(workspaceId: string, name: string): Promise<void>
+  addRoom(workspaceId: string, facilityId: string, name: string): Promise<void>
+  addZone(workspaceId: string, facilityId: string, roomId: string, name: string, areaM2: number | null): Promise<void>
+  rename(kind: 'facility' | 'room' | 'zone', id: string, name: string): Promise<void>
+  remove(kind: 'facility' | 'room' | 'zone', id: string): Promise<void>
+  people(workspaceId: string): Promise<Person[]>
+  addPerson(workspaceId: string, email: string, roleKey: string, scope: Scope): Promise<void>
+  grant(workspaceId: string, userId: string, roleKey: string, scope: Scope): Promise<void>
+  revoke(grantId: string): Promise<void>
+  removePerson(workspaceId: string, userId: string): Promise<void>
 }
 
 /**

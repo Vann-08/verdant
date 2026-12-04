@@ -14,7 +14,7 @@ const LOCAL_PLACES: Place[] = ZONES.map((z) => ({
   zoneId: z.id, zoneName: `Zone ${z.id}`,
 }))
 
-type Stored = Omit<GrowerData, 'places'>
+type Stored = Omit<GrowerData, 'places' | 'names'>
 const empty = (): Stored => ({ cycles: [], care: [], health: [], harvests: [] })
 
 function read(ws: string): Stored {
@@ -43,7 +43,7 @@ const now = () => new Date().toISOString()
 
 export const localGrower: GrowerRepo = {
   async load(ws) {
-    return { places: LOCAL_PLACES, ...read(ws) }
+    return { places: LOCAL_PLACES, ...read(ws), names: {} }
   },
   async createCycle(ws, i) {
     const c: GardenCycle = {

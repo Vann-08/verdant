@@ -236,3 +236,23 @@ select t.ok((select sum(weight_g) from harvests) = 12500, 'Manager sees the harv
 select t.ok((select recorded_by from harvests) = '00000000-0000-0000-0000-00000000000b', 'The harvest is attributed to Budi');
 select t.ok(exists (select 1 from audit_log where entity = 'harvests' and actor_id = '00000000-0000-0000-0000-00000000000b'), 'Harvests are audited with the actor');
 reset role;
+
+-- 12. Phase 4: adding people by email.
+set role authenticated;
+select t.as_user('00000000-0000-0000-0000-00000000000b');
+select t.refused($$ select * from workspace_people((select org from ctx)) $$, 'Operators cannot list members with emails');
+select t.refused($$ select add_member_by_email((select org from ctx), 'citra@example.test', 'operator') $$, 'Operators cannot add people');
+select t.as_user('00000000-0000-0000-0000-00000000000a');
+select t.ok((select count(*) from workspace_people((select org from ctx))) = 2, 'Manager lists both members');
+select t.ok(exists (select 1 from workspace_people((select org from ctx)) where email = 'budi@example.test'), 'Manager sees member emails');
+select t.refused($$ select add_member_by_email((select org from ctx), 'nobody@example.test', 'operator') $$, 'Unknown emails are refused');
+select t.refused($$ select add_member_by_email((select org from ctx), 'ANA@example.test', 'engineer') $$, 'Nobody adds roles to themselves by email');
+select t.refused($$ select add_member_by_email((select id from workspaces where kind = 'personal'), 'citra@example.test', 'operator') $$, 'Personal workspaces stay personal');
+select add_member_by_email((select org from ctx), ' Citra@Example.test ', 'engineer', 'facility', (select id from facilities where name = 'Bogor Plant'));
+select t.as_user('00000000-0000-0000-0000-00000000000c');
+select t.ok((select array_agg(role_key) from my_roles((select org from ctx))) = array['engineer'], 'Citra joined as Engineer');
+select t.ok((select count(*) from growing_rooms r join workspaces w on w.id = r.workspace_id where w.kind = 'organization') = 1, 'Citra sees only the Bogor room');
+select t.ok(not exists (select 1 from growing_cycles c join workspaces w on w.id = c.workspace_id where w.kind = 'organization'), 'Engineers do not see Bekasi cycles');
+select t.as_user('00000000-0000-0000-0000-00000000000a');
+select t.ok(exists (select 1 from audit_log where entity = 'role_grants' and after ->> 'user_id' = '00000000-0000-0000-0000-00000000000c' and actor_id = '00000000-0000-0000-0000-00000000000a'), 'Adding by email is audited with the manager as actor');
+reset role;
