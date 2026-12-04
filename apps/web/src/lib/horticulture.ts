@@ -57,7 +57,7 @@ export interface CycleProgress {
   notStarted: boolean
 }
 
-export function cycleProgress(cycle: GrowingCycle, preset: PlantPreset, now = new Date()): CycleProgress {
+export function cycleProgress(cycle: Pick<GrowingCycle, 'plantingDate'>, preset: PlantPreset, now = new Date()): CycleProgress {
   const planted = parseISODate(cycle.plantingDate)
   const rawDap = daysBetween(planted, now)
   const dap = Math.max(0, rawDap)

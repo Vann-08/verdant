@@ -43,9 +43,10 @@ export type View =
   | { kind: 'planned'; phase: number; summary: string }
 
 /** Pages added for the role experiences. Phases 3 to 5 add more. `phase: 0` = planned, not yet scheduled. */
-export type RolePage = 'permissions-matrix'
+export type RolePage = 'permissions-matrix' | 'grower-cycles' | 'grower-care' | 'grower-health' | 'grower-harvest'
 
 const page = (p: PageKey): View => ({ kind: 'page', page: p })
+const role = (p: RolePage): View => ({ kind: 'role-page', page: p })
 const planned = (phase: number, summary: string): View => ({ kind: 'planned', phase, summary })
 
 export const NAVIGATION: Record<Experience, NavItem[]> = {
@@ -53,10 +54,10 @@ export const NAVIGATION: Record<Experience, NavItem[]> = {
     { key: 'garden', label: 'My Garden', icon: Home, view: page('overview'), tab: true },
     { key: 'plants', label: 'My Plants', icon: Leaf, view: page('growth'), permission: 'plant.read', tab: true },
     { key: 'explore', label: 'Explore Plants', icon: Sprout, view: page('library') },
-    { key: 'cycles', label: 'Growing Cycles', icon: CalendarDays, view: planned(3, 'Every crop you are growing at once, each with its own planting date, phase and harvest window.'), permission: 'growing_cycle.update' },
-    { key: 'care', label: 'Care Schedule', icon: ListChecks, view: planned(3, 'Watering, light and check-up reminders generated from each plant preset, ticked off as you go.'), permission: 'task.complete', tab: true },
-    { key: 'health', label: 'Plant Health', icon: HeartPulse, view: planned(3, 'Photo diary and symptom checks per plant, with manual readings for growers without sensors.'), permission: 'activity.log', tab: true },
-    { key: 'harvest', label: 'Harvest', icon: Wheat, view: planned(3, 'Forecast harvest dates and record what you picked, by weight and quality.'), permission: 'harvest.record' },
+    { key: 'cycles', label: 'Growing Cycles', icon: CalendarDays, view: role('grower-cycles'), permission: 'plant.read' },
+    { key: 'care', label: 'Care Schedule', icon: ListChecks, view: role('grower-care'), permission: 'task.complete', tab: true },
+    { key: 'health', label: 'Plant Health', icon: HeartPulse, view: role('grower-health'), permission: 'activity.log', tab: true },
+    { key: 'harvest', label: 'Harvest', icon: Wheat, view: role('grower-harvest'), permission: 'harvest.record' },
   ],
   operator: [
     { key: 'overview', label: 'Overview', icon: Gauge, view: page('overview'), tab: true },
@@ -91,7 +92,7 @@ export const NAVIGATION: Record<Experience, NavItem[]> = {
   admin: [
     { key: 'organizations', label: 'Organizations', icon: Globe2, view: planned(0, 'Every organization on the platform, its plan and its owners.'), tab: true },
     { key: 'users', label: 'Users', icon: Users, view: planned(0, 'Look up accounts and their memberships.'), tab: true },
-    { key: 'roles', label: 'Roles & Permissions', icon: KeyRound, view: { kind: 'role-page', page: 'permissions-matrix' }, tab: true },
+    { key: 'roles', label: 'Roles & Permissions', icon: KeyRound, view: role('permissions-matrix'), tab: true },
     { key: 'presets', label: 'Global Plant Presets', icon: Layers, view: page('library') },
     { key: 'config', label: 'Platform Configuration', icon: Settings2, view: planned(0, 'Sign-up rules, default presets and platform-wide limits.') },
     { key: 'audit', label: 'Audit Logs', icon: ScrollText, view: planned(0, 'Every change and hardware command, searchable by workspace, person and time.'), tab: true },
