@@ -1373,4 +1373,15 @@ export const ID: Record<string, string> = {
   'Recipe and schedule only. Operators switch the lights on and off from their Growing Schedule. Changes apply to the simulated feed until devices are connected.': 'Hanya resep dan jadwal. Operator menyalakan dan mematikan lampu dari Jadwal Tanam mereka. Perubahan berlaku pada data simulasi sampai perangkat terhubung.',
   'The pulse schedule is set by engineers under Irrigation Configuration. Here you can start a one-off run and watch the system.': 'Jadwal pulsa diatur teknisi di Konfigurasi Irigasi. Di sini Anda bisa menjalankan penyiraman sekali dan memantau sistemnya.',
   'Pulse schedule only. Operators start one-off runs from their Irrigation page. Changes apply to the simulated feed until devices are connected.': 'Hanya jadwal pulsa. Operator menjalankan penyiraman sekali dari halaman Irigasi mereka. Perubahan berlaku pada data simulasi sampai perangkat terhubung.',
+  // First zone
+  'Indoor': 'Dalam ruang',
+  'Main': 'Utama',
+  'Your role cannot start cycles in the zones you can see. Ask a manager for a role in one of them.': 'Peran Anda tidak bisa memulai siklus di zona yang Anda lihat. Minta manajer memberi Anda peran di salah satunya.',
+  'There are no growing zones yet. Add one under Facility Management.': 'Belum ada zona tanam. Tambahkan di Manajemen Fasilitas.',
+  'There are no growing zones you can use yet. Ask a manager to add one under Facility Management, or to give you a role in one.': 'Belum ada zona tanam yang bisa Anda pakai. Minta manajer menambahkannya di Manajemen Fasilitas, atau memberi Anda peran di salah satunya.',
+  'You can start a cycle in it now.': 'Sekarang Anda bisa memulai siklus di zona ini.',
+  'Add a place to grow first': 'Tambahkan tempat tanam dulu',
+  'This organization has no growing zones yet. Name the first one; a facility and room are created with it, and you can rename or add more under Facility Management.': 'Organisasi ini belum punya zona tanam. Beri nama zona pertama; fasilitas dan ruangnya dibuat sekaligus, dan bisa diganti nama atau ditambah di Manajemen Fasilitas.',
+  'Your garden has no growing zone yet. Name one, for example the shelf or rack where your plants grow.': 'Kebun Anda belum punya zona tanam. Beri nama satu, misalnya rak atau tempat tanaman Anda tumbuh.',
+  'Zone name': 'Nama zona',
 }

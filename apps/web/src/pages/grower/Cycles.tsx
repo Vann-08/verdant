@@ -11,6 +11,7 @@ import { PhaseTimeline } from '../../components/viz/PhaseTimeline'
 import { useToast } from '../../components/ui/Toast'
 import { cycleProgress, fmtDate } from '../../lib/horticulture'
 import { numLocale, useT } from '../../i18n'
+import { NoZone } from './FirstZone'
 import { Field, fmtWeight, GrowerGate, placeLabel, todayISO, useCanIn, useCycleLabel } from './shared'
 
 export default function Cycles() {
@@ -73,7 +74,7 @@ function FirstCycle({ canStart, onStart }: { canStart: boolean; onStart: () => v
       <div className="p-6">
         <p className="display text-[22px] leading-tight">{t('No growing cycles yet')}</p>
         <p className="mt-1 max-w-lg text-[13.5px] leading-relaxed text-ink-2">{t('Add each crop you grow as its own cycle. Care reminders, health checks and harvest forecasts follow from its planting date.')}</p>
-        {canStart ? (
+        {canStart && !data.places.some((p) => canIn('growing_cycle.create', p)) ? <div className="mt-4"><NoZone /></div> : canStart ? (
           <div className="mt-4 flex flex-wrap gap-2">
             {place && <button className="btn btn-primary" disabled={busy} onClick={copy}>{t('Add the {crop} from My Garden', { crop: t(preset.commonName).toLowerCase() })}</button>}
             <button className="btn btn-ghost" onClick={onStart}>{t('Start a different crop')}</button>
@@ -114,7 +115,7 @@ function NewCycleForm({ onDone }: { onDone: () => void }) {
     } catch (err) { toast({ tone: 'error', title: t('Could not start the cycle'), body: t((err as Error).message) }) } finally { setBusy(false) }
   }
 
-  if (places.length === 0) return <p className="rounded-md border border-line bg-paper p-5 text-[13.5px] text-ink-2">{t('There is no zone here where your role may start a cycle.')}</p>
+  if (places.length === 0) return <NoZone />
   return (
     <form onSubmit={submit} className="rounded-md border border-line bg-paper p-5" aria-labelledby="new-cycle-h">
       <div className="mb-4 flex items-start justify-between gap-3">
