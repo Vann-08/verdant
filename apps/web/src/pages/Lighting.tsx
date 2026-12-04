@@ -12,11 +12,21 @@ import { METRIC_META, accumulatedDLI } from '../services/sensors'
 import { calcDLI, lightingEnergy, lightsEndTime, litArea, parseHM, rangeStatus, suggestedProfile } from '../lib/horticulture'
 import { fmt, isLitNow } from '../lib/metrics'
 import { useT } from '../i18n'
+import { useSession } from '../app/SessionProvider'
+import { ReadOnlyNote, type PageMode } from '../components/ui/PageMode'
 
 const PROFILE_LABEL: Record<LightingProfileKey, string> = { seedling: 'Seedling', vegetative: 'Vegetative', flowering: 'Flowering', custom: 'Custom' }
 
-export default function Lighting() {
+/**
+ * `control` (operator): switch the lights and watch them; the recipe is read-only.
+ * `configure` (engineer): set the recipe and schedule; no manual switching.
+ * `full`: both, for a grower's own garden.
+ */
+export default function Lighting({ mode = 'full' }: { mode?: PageMode }) {
   const { state, preset, live, dispatch } = useApp()
+  const { holds } = useSession()
+  const canSwitch = mode !== 'configure' && holds('lighting.control')
+  const canSet = mode !== 'control' && holds('lighting.configure')
   const { progress, dli } = useDerived()
   const toast = useToast()
   const l = state.lighting
@@ -52,13 +62,16 @@ export default function Lighting() {
 
   return (
     <div className="space-y-8">
-      <PageHeader title={t('Lighting control')} lede={t('Sole-source horticultural LEDs across the active zones. PPFD is the instantaneous intensity at the canopy; DLI is the total delivered over the day.')}>
-        <span className="text-[13px] text-ink-2">{t(l.on ? 'Grow lights enabled' : 'Grow lights disabled')}</span>
+      <PageHeader title={t(mode === 'configure' ? 'Lighting Configuration' : mode === 'control' ? 'Growing Schedule' : 'Lighting control')} lede={t('Sole-source horticultural LEDs across the active zones. PPFD is the instantaneous intensity at the canopy; DLI is the total delivered over the day.')}>
+        {canSwitch && <><span className="text-[13px] text-ink-2">{t(l.on ? 'Grow lights enabled' : 'Grow lights disabled')}</span>
         <Switch label={t('Grow lights')} checked={l.on} onChange={(v) => {
           if (!v) setConfirmOff(true)
           else { dispatch({ type: 'lighting', patch: { on: true } }); toast({ tone: 'success', title: t('Grow lights on'), body: t('Following the {a}–{b} schedule.', { a: l.startTime, b: lightsEndTime(l) }) }) }
-        }} />
+        }} /></>}
+        {!canSwitch && <span className="text-[13px] text-ink-2">{t(l.on ? 'Grow lights enabled' : 'Grow lights disabled')}</span>}
       </PageHeader>
+      {mode === 'control' && <ReadOnlyNote text="The light recipe and schedule are set by engineers under Lighting Configuration. Here you can switch the lights and follow the day." />}
+      {mode === 'configure' && <ReadOnlyNote text="Recipe and schedule only. Operators switch the lights on and off from their Growing Schedule. Changes apply to the simulated feed until devices are connected." />}
 
       <section className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         {/* Dial */}
@@ -109,14 +122,15 @@ export default function Lighting() {
       <section className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         <div className="space-y-6 rounded-md border border-line bg-paper p-5 xl:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="display text-[20px]">{t('Controls')}</h2>
-            <Segmented ariaLabel={t('Lighting profile')} value={l.profile} onChange={setProfile}
+            <h2 className="display text-[20px]">{t(canSet ? 'Controls' : 'Light recipe')}</h2>
+            {canSet ? <Segmented ariaLabel={t('Lighting profile')} value={l.profile} onChange={setProfile}
               options={(['seedling', 'vegetative', 'flowering', 'custom'] as const).map((p) => ({
                 value: p, label: t(PROFILE_LABEL[p]),
                 disabled: p === 'flowering' && !preset.light.flowering,
                 title: p === 'flowering' && !preset.light.flowering ? t('{name} is harvested before flowering', { name: preset.commonName }) : undefined,
-              }))} />
+              }))} /> : <span className="text-[13px] text-ink-2">{t('Profile: {p}', { p: PROFILE_LABEL[l.profile] })}</span>}
           </div>
+          {canSet ? (<>
           <Slider label={t('Light intensity (PPFD)')} unit="µmol/m²/s" value={l.ppfd} min={50} max={600} step={5} help={METRIC_META.ppfd.help}
             onChange={(v) => dispatch({ type: 'lighting', patch: { ppfd: v } })}
             marks={[{ at: preset.ppfd.min, label: t('Min {v}', { v: preset.ppfd.min }) }, { at: preset.ppfd.max, label: t('Max {v}', { v: preset.ppfd.max }) }]} />
@@ -137,6 +151,15 @@ export default function Lighting() {
               <input type="time" className="field num" value={lightsEndTime(l)} onChange={(e) => setEnd(e.target.value)} />
             </label>
           </div>
+          </>) : (<>
+            <dl className="grid grid-cols-2 gap-4 text-[13px] sm:grid-cols-4">
+              <div><dt className="text-ink-3">{t('PPFD setpoint')}</dt><dd className="num mt-0.5 text-[18px] font-semibold">{fmt(l.ppfd, 0)}</dd></div>
+              <div><dt className="text-ink-3">{t('Photoperiod')}</dt><dd className="num mt-0.5 text-[18px] font-semibold">{fmt(l.photoperiod, l.photoperiod % 1 ? 1 : 0)} {t('h')}</dd></div>
+              <div><dt className="text-ink-3">{t('Lights on')}</dt><dd className="num mt-0.5 text-[18px] font-semibold">{l.startTime}</dd></div>
+              <div><dt className="text-ink-3">{t('Lights off')}</dt><dd className="num mt-0.5 text-[18px] font-semibold">{lightsEndTime(l)}</dd></div>
+            </dl>
+            <ScheduleBar lighting={l} irrigation={state.irrigation} />
+          </>)}
           <div>
             <p className="mb-2 flex items-center gap-1.5 text-[13px] font-medium text-ink-2">{t('Spectrum mix')} <Tip text="Blue (400–500 nm) keeps plants compact; red (600–700 nm) drives photosynthesis; far-red (700–750 nm) promotes leaf expansion and flowering." /></p>
             <div className="flex h-7 gap-[2px] overflow-hidden rounded-[3px]">
@@ -157,7 +180,8 @@ export default function Lighting() {
                 <p className="num mt-1 text-[13px] text-ink-2">{t('{p} recipe: {ppfd} µmol/m²/s for {h} h, DLI {dli}', { p: PROFILE_LABEL[rec], ppfd: recRecipe.ppfd, h: recRecipe.photoperiod, dli: fmt(calcDLI(recRecipe.ppfd, recRecipe.photoperiod), 1) })}</p>
                 {matchesRec
                   ? <p className="mt-3 text-[12.5px] text-ok">{t('Current settings match the recommendation.')}</p>
-                  : <button className="btn btn-primary mt-3 h-8" onClick={() => setProfile(rec)}>{t('Apply recommendation')}</button>}
+                  : canSet ? <button className="btn btn-primary mt-3 h-8" onClick={() => setProfile(rec)}>{t('Apply recommendation')}</button>
+                    : <p className="mt-3 text-[12.5px] text-ink-3">{t('An engineer can apply it under Lighting Configuration.')}</p>}
               </div>
             </div>
           </div>

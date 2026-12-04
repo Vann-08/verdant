@@ -5,6 +5,7 @@ import {
 } from 'lucide-react'
 import type { BuiltInRole, Permission } from '@verdant/domain/permissions'
 import type { PageKey } from '../domain/types'
+import type { PageMode } from '../components/ui/PageMode'
 
 /** The five experiences. Each built-in role opens one; Admin comes from platform_admins. */
 export type Experience = 'grower' | 'operator' | 'manager' | 'engineer' | 'admin'
@@ -38,7 +39,7 @@ export interface NavItem {
 }
 
 export type View =
-  | { kind: 'page'; page: PageKey }
+  | { kind: 'page'; page: PageKey; mode?: PageMode }
   | { kind: 'role-page'; page: RolePage }
   | { kind: 'planned'; phase: number; summary: string }
 
@@ -49,7 +50,7 @@ export type RolePage =
   | 'mgr-business' | 'mgr-facilities' | 'mgr-forecast' | 'mgr-resources' | 'mgr-people' | 'mgr-reports'
   | 'eng-technical' | 'eng-devices' | 'eng-automation' | 'eng-mqtt' | 'eng-calibration'
 
-const page = (p: PageKey): View => ({ kind: 'page', page: p })
+const page = (p: PageKey, mode?: PageMode): View => ({ kind: 'page', page: p, mode })
 const role = (p: RolePage): View => ({ kind: 'role-page', page: p })
 const planned = (phase: number, summary: string): View => ({ kind: 'planned', phase, summary })
 
@@ -70,7 +71,8 @@ export const NAVIGATION: Record<Experience, NavItem[]> = {
     { key: 'plants', label: 'Plant Management', icon: Sprout, view: page('library'), permission: 'plant.read' },
     { key: 'activities', label: 'Daily Activities', icon: ClipboardCheck, view: role('ops-activities'), permission: 'activity.log', tab: true },
     { key: 'environment', label: 'Environmental Monitoring', icon: ThermometerSun, view: page('environment'), permission: 'sensor.read', tab: true },
-    { key: 'schedule', label: 'Growing Schedule', icon: CalendarClock, view: page('lighting'), permission: 'lighting.read' },
+    { key: 'schedule', label: 'Growing Schedule', icon: CalendarClock, view: page('lighting', 'control'), permission: 'lighting.read' },
+    { key: 'irrigation', label: 'Irrigation', icon: Droplets, view: page('irrigation', 'control'), permission: 'irrigation.control' },
     { key: 'harvests', label: 'Harvest Records', icon: Wheat, view: role('ops-harvests'), permission: 'harvest.record' },
   ],
   manager: [
@@ -86,8 +88,8 @@ export const NAVIGATION: Record<Experience, NavItem[]> = {
     { key: 'technical', label: 'Technical Overview', icon: Cpu, view: role('eng-technical'), permission: 'device.read', tab: true },
     { key: 'telemetry', label: 'Sensor Telemetry', icon: Activity, view: page('environment'), permission: 'sensor.read', tab: true },
     { key: 'devices', label: 'Device Management', icon: Boxes, view: role('eng-devices'), permission: 'device.read', tab: true },
-    { key: 'lighting', label: 'Lighting Configuration', icon: SunMedium, view: page('lighting'), permission: 'lighting.read' },
-    { key: 'irrigation', label: 'Irrigation Control', icon: Droplets, view: page('irrigation'), permission: 'irrigation.control' },
+    { key: 'lighting', label: 'Lighting Configuration', icon: SunMedium, view: page('lighting', 'configure'), permission: 'lighting.configure' },
+    { key: 'irrigation', label: 'Irrigation Configuration', icon: Droplets, view: page('irrigation', 'configure'), permission: 'irrigation.configure' },
     { key: 'automation', label: 'Automation Rules', icon: Workflow, view: role('eng-automation'), permission: 'automation.manage' },
     { key: 'mqtt', label: 'MQTT Monitoring', icon: Radio, view: role('eng-mqtt'), permission: 'device.read' },
     { key: 'calibration', label: 'Calibration', icon: FlaskConical, view: role('eng-calibration'), permission: 'sensor.calibrate' },

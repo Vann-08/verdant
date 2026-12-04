@@ -10,7 +10,7 @@ import { calcDLI, isInPhotoperiod, lightingEnergy, litArea, parseHM } from '../l
  * Everything the UI knows about the physical facility arrives through a
  * SensorSource. Today that is MockSensorSource, which simulates plausible
  * readings from the active targets. A future MqttSensorSource (ESP32 nodes
- * publishing to e.g. `verdant/<zone>/<metric>`), RestSensorSource or a Node-RED
+ * publishing to `verdant/<workspace>/<hardware id>/telemetry`), RestSensorSource or a Node-RED
  * flow only needs to implement this interface; no component changes.
  */
 export interface SimContext {

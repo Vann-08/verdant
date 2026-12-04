@@ -1,29 +1,22 @@
 import { useEffect, useState } from 'react'
-import { Cpu, PlugZap, RotateCcw } from 'lucide-react'
+import { RotateCcw } from 'lucide-react'
 import type { Settings } from '../domain/types'
 import { useApp } from '../store/AppStore'
 import { Confirm, PageHeader, Segmented, Switch, Tip } from '../components/ui/primitives'
 import { useToast } from '../components/ui/Toast'
 import { useT } from '../i18n'
 
-const SOURCES: { value: Settings['dataSource']; label: string; blurb: string; placeholder: string }[] = [
-  { value: 'mock', label: 'Simulated', blurb: 'Built-in mock sensor feed derived from the active targets. No hardware needed.', placeholder: 'Not required' },
-  { value: 'mqtt', label: 'MQTT', blurb: 'ESP32 or similar nodes publish readings to a broker, one topic per zone and metric.', placeholder: 'mqtt://broker.local:1883' },
-  { value: 'rest', label: 'REST API', blurb: 'Poll a gateway that returns the latest snapshot as JSON.', placeholder: 'https://gateway.local/api' },
-  { value: 'node-red', label: 'Node-RED', blurb: 'Receive a websocket stream from a Node-RED flow.', placeholder: 'ws://node-red.local:1880/verdant' },
-]
+const SOURCE_NAME: Record<Settings['dataSource'], string> = { mock: 'Simulated feed', mqtt: 'MQTT', rest: 'REST API', 'node-red': 'Node-RED' }
 
 export default function SettingsPage() {
   const { state, dispatch } = useApp()
   const toast = useToast()
   const [draft, setDraft] = useState(state.settings)
   const [saving, setSaving] = useState(false)
-  const [testing, setTesting] = useState(false)
   const [confirmReset, setConfirmReset] = useState(false)
   useEffect(() => setDraft(state.settings), [state.settings])
   const dirty = JSON.stringify(draft) !== JSON.stringify(state.settings)
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setDraft((d) => ({ ...d, [k]: v }))
-  const source = SOURCES.find((s) => s.value === draft.dataSource)!
   const { t, lang, setLang } = useT()
 
   const save = () => {
@@ -35,18 +28,10 @@ export default function SettingsPage() {
     }, 600)
   }
 
-  const test = () => {
-    setTesting(true)
-    setTimeout(() => {
-      setTesting(false)
-      if (draft.dataSource === 'mock') toast({ tone: 'success', title: t('Simulated feed reachable'), body: t('Mock sensor source responded in 4 ms.') })
-      else toast({ tone: 'error', title: t('{s} adapter not installed', { s: source.label }), body: t('Implement SensorSource in services/sensors.ts for {s}. Readings stay simulated until then.', { s: source.label }) })
-    }, 900)
-  }
 
   return (
     <div className="space-y-8">
-      <PageHeader title={t('System settings')} lede={t('Facility details, language, data source, alerts and maintenance tools.')}>
+      <PageHeader title={t('System settings')} lede={t('Facility details, language, alerts and maintenance tools.')}>
         <button className="btn btn-ghost" disabled={!dirty || saving} onClick={() => setDraft(state.settings)}>{t('Discard')}</button>
         <button className="btn btn-primary" disabled={!dirty || saving} onClick={save}>
           {saving && <span className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />}{t(saving ? 'Saving' : 'Save settings')}
@@ -67,26 +52,8 @@ export default function SettingsPage() {
           options={[{ value: 'en', label: 'English' }, { value: 'id', label: 'Bahasa Indonesia' }]} />
       </Group>
 
-      <Group title="Data source" sub="VERDANT is not connected to physical hardware. All readings come from the simulated feed until a real adapter is added.">
-        <Segmented ariaLabel={t('Data source')} value={draft.dataSource} onChange={(v) => set('dataSource', v)} options={SOURCES.map((s) => ({ value: s.value, label: t(s.label) }))} />
-        <p className="mt-3 text-[13px] text-ink-2">{t(source.blurb)}</p>
-        <div className="mt-4 grid gap-4 sm:grid-cols-[2fr_1fr]">
-          <Field label="Endpoint"><input className="field num" disabled={draft.dataSource === 'mock'} placeholder={t(source.placeholder)} value={draft.dataSource === 'mock' ? '' : draft.endpoint} onChange={(e) => set('endpoint', e.target.value)} /></Field>
-          <Field label="Refresh interval, seconds"><input type="number" min={1} max={60} className="field num" value={draft.pollSeconds} onChange={(e) => set('pollSeconds', Math.max(1, Math.min(60, Number(e.target.value))))} /></Field>
-        </div>
-        <button className="btn btn-ghost mt-4" onClick={test} disabled={testing}>
-          {testing ? <span className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" /> : <PlugZap className="size-4" />}{t('Test connection')}
-        </button>
-        {draft.dataSource !== 'mock' && (
-          <div className="mt-5 rounded-md bg-forest p-4 text-[12.5px] text-sage">
-            <p className="mb-2 flex items-center gap-2 font-semibold text-ivory"><Cpu className="size-4 text-lime" /> {t('Integration contract')}</p>
-            <pre className="overflow-x-auto font-[ui-monospace,monospace] text-[12px] leading-relaxed text-lime-2">{draft.dataSource === 'mqtt'
-              ? `topic   verdant/<zone>/<metric>      e.g. verdant/A2/airTemp\npayload {"value": 21.4, "unit": "°C", "at": 1733280000000}\nmetrics airTemp humidity co2 ppfd substrateMoisture\n        waterTemp tankLevel airflow`
-              : draft.dataSource === 'rest'
-                ? `GET  /snapshot          → { [metric]: { value, unit, at } }\nGET  /history?metric=airTemp&range=24h → [{ t, v }]\nPOST /lighting          ← LightingConfig\nPOST /irrigation/run`
-                : `ws message  { "metric": "airTemp", "zone": "A2", "value": 21.4, "at": 1733280000000 }`}</pre>
-          </div>
-        )}
+      <Group title="Data source" sub="Where readings come from. Engineers set it on MQTT Monitoring, next to the topics each device uses.">
+        <p className="text-[13px] text-ink-2">{t('Currently: {s}.', { s: t(SOURCE_NAME[state.settings.dataSource]) })} <a href="#/engineer/mqtt" className="font-medium text-botanical hover:underline">{t('Open MQTT Monitoring')}</a></p>
       </Group>
 
       <Group title="Alerts" sub="Which events create notifications.">

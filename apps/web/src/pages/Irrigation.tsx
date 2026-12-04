@@ -10,11 +10,17 @@ import { fmtHM, rangeStatus } from '../lib/horticulture'
 import { METRIC_META } from '../services/sensors'
 import { timeAgo } from '../components/layout/Shell'
 import { useT } from '../i18n'
+import { useSession } from '../app/SessionProvider'
+import { ReadOnlyNote, type PageMode } from '../components/ui/PageMode'
 
 const DEMO_SECONDS = 8 // manual runs are shortened so the demo completes quickly
 
-export default function Irrigation() {
+/** `control` (operator): run the pump and watch it. `configure` (engineer): set the pulse schedule. `full`: both. */
+export default function Irrigation({ mode = 'full' }: { mode?: PageMode }) {
   const { state, preset, live, dispatch } = useApp()
+  const { holds } = useSession()
+  const canRun = mode !== 'configure' && holds('irrigation.control')
+  const canSet = mode !== 'control' && holds('irrigation.configure')
   const toast = useToast()
   const irr = state.irrigation
   const { t } = useT()
@@ -50,11 +56,13 @@ export default function Irrigation() {
 
   return (
     <div className="space-y-8">
-      <PageHeader title={t('Irrigation system')} lede={t('Recirculating system ({m}) fed from a {l} L nutrient reservoir. Pulse schedule comes from the {name} preset.', { m: t(preset.method), l: irr.tankCapacityL, name: t(preset.commonName).toLowerCase() })}>
-        <button className="btn btn-primary" onClick={() => setConfirm(true)} disabled={!!manual || state.settings.simulateFault}>
+      <PageHeader title={t(mode === 'configure' ? 'Irrigation Configuration' : mode === 'control' ? 'Irrigation' : 'Irrigation system')} lede={t('Recirculating system ({m}) fed from a {l} L nutrient reservoir. Pulse schedule comes from the {name} preset.', { m: t(preset.method), l: irr.tankCapacityL, name: t(preset.commonName).toLowerCase() })}>
+        {canRun && <button className="btn btn-primary" onClick={() => setConfirm(true)} disabled={!!manual || state.settings.simulateFault}>
           <Droplets className="size-4" /> {t('Irrigate now')}
-        </button>
+        </button>}
       </PageHeader>
+      {mode === 'control' && <ReadOnlyNote text="The pulse schedule is set by engineers under Irrigation Configuration. Here you can start a one-off run and watch the system." />}
+      {mode === 'configure' && <ReadOnlyNote text="Pulse schedule only. Operators start one-off runs from their Irrigation page. Changes apply to the simulated feed until devices are connected." />}
 
       <section className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         <div className="flex flex-col justify-between overflow-hidden rounded-md bg-forest text-ivory xl:col-span-8">
@@ -101,14 +109,24 @@ export default function Irrigation() {
         <div className="space-y-6 rounded-md border border-line bg-paper p-5 xl:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="display text-[20px]">{t('Schedule')}</h2>
-            <Segmented ariaLabel={t('Irrigation mode')} value={irr.mode} onChange={(m) => { dispatch({ type: 'irrigation', patch: { mode: m } }); toast({ tone: 'info', title: t(m === 'auto' ? 'Automatic schedule on' : 'Manual mode on'), body: m === 'auto' ? t('Pulsing every {m} min.', { m: irr.intervalMin }) : t('The pump only runs when you start it.') }) }}
+            {canSet ? (
+  <Segmented ariaLabel={t('Irrigation mode')} value={irr.mode} onChange={(m) => { dispatch({ type: 'irrigation', patch: { mode: m } }); toast({ tone: 'info', title: t(m === 'auto' ? 'Automatic schedule on' : 'Manual mode on'), body: m === 'auto' ? t('Pulsing every {m} min.', { m: irr.intervalMin }) : t('The pump only runs when you start it.') }) }}
               options={[{ value: 'auto', label: t('Automatic') }, { value: 'manual', label: t('Manual only') }]} />
+            ) : <span className="text-[13px] text-ink-2">{t(irr.mode === 'auto' ? 'Automatic' : 'Manual only')}</span>}
           </div>
+          {canSet ? (<>
           <Slider label={t('Interval between pulses')} unit="min" value={irr.intervalMin} min={15} max={360} step={15} onChange={(v) => dispatch({ type: 'irrigation', patch: { intervalMin: v } })}
             marks={[{ at: preset.irrigation.intervalMin, label: t('Preset') }]} />
           <Slider label={t('Pulse duration')} unit="min" value={irr.durationSec / 60} display={fmt(irr.durationSec / 60, 1)} min={0.5} max={30} step={0.5} onChange={(v) => dispatch({ type: 'irrigation', patch: { durationSec: Math.round(v * 60) } })} />
           <Slider label={t('Flow per zone manifold')} unit="L/min" value={irr.flowLpm} display={fmt(irr.flowLpm, 1)} min={1} max={10} step={0.5} onChange={(v) => dispatch({ type: 'irrigation', patch: { flowLpm: v } })}
             help="Measured flow at each zone's inlet manifold. Used to estimate water volume per pulse." />
+          </>) : (
+            <dl className="grid grid-cols-3 text-[12.5px]">
+              <div><dt className="text-ink-3">{t('Interval between pulses')}</dt><dd className="num mt-0.5 text-[18px] font-semibold">{irr.intervalMin} {t('min')}</dd></div>
+              <div><dt className="text-ink-3">{t('Pulse duration')}</dt><dd className="num mt-0.5 text-[18px] font-semibold">{fmt(irr.durationSec / 60, 1)} {t('min')}</dd></div>
+              <div><dt className="text-ink-3">{t('Flow per zone manifold')}</dt><dd className="num mt-0.5 text-[18px] font-semibold">{fmt(irr.flowLpm, 1)} L/min</dd></div>
+            </dl>
+          )}
           <dl className="grid grid-cols-3 border-t border-line pt-4 text-[12.5px]">
             <div><dt className="text-ink-3">{t('Pulses per day')}</dt><dd className="num mt-0.5 text-[18px] font-semibold">{irr.mode === 'auto' ? runsPerDay : 0}</dd></div>
             <div><dt className="text-ink-3">{t('Pump time per day')}</dt><dd className="num mt-0.5 text-[18px] font-semibold">{`${irr.mode === 'auto' ? fmt(pumpMinutes / 60, 1) : 0} ${t('h')}`}</dd></div>
@@ -120,7 +138,7 @@ export default function Irrigation() {
         <div className="rounded-md border border-line bg-paper xl:col-span-5">
           <h2 className="display border-b border-line px-5 py-4 text-[20px]">{t('Upcoming pulses')}</h2>
           {irr.mode === 'manual' ? (
-            <p className="px-5 py-8 text-[13px] text-ink-2">{t('Automatic pulses are paused. Switch to Automatic, or use Irrigate now for a one-off run.')}</p>
+            <p className="px-5 py-8 text-[13px] text-ink-2">{t(canSet ? 'Automatic pulses are paused. Switch to Automatic, or use Irrigate now for a one-off run.' : 'Automatic pulses are paused.')}</p>
           ) : (
             <ol className="divide-y divide-line">
               {upcoming.map((m, i) => (
