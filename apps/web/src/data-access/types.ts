@@ -1,5 +1,6 @@
 import type { BuiltInRole, PermissionGrant } from '@verdant/domain/permissions'
 import type { Person, Scope, Structure } from '../domain/org'
+import type { Calibration, Device, DeviceLimits, EngineeringData, NewDevice, Rule, RuleInput } from '../domain/engineering'
 import type { CareRecord, CycleStatus, GardenCycle, GrowerData, HarvestRecord, HealthEntry, NewCycle, NewHarvest, NewHealthEntry } from '../domain/grower'
 
 /**
@@ -44,6 +45,18 @@ export interface IdentityRepo {
   readonly grower: GrowerRepo
   /** Facility layout and people (Phase 4). */
   readonly org: OrgRepo
+  /** Devices, calibrations and automation rules (Phase 5). */
+  readonly eng: EngineeringRepo
+}
+
+/** Devices, calibrations and automation rules (Phase 5). Nothing here reaches hardware. */
+export interface EngineeringRepo {
+  load(workspaceId: string): Promise<EngineeringData>
+  addDevice(workspaceId: string, d: NewDevice): Promise<Device>
+  updateDevice(device: Device, patch: { name?: string; position?: string | null; limits?: DeviceLimits; status?: Device['status'] }): Promise<Device>
+  addCalibration(workspaceId: string, device: Device, c: Pick<Calibration, 'metric' | 'referenceValue' | 'deviceValue' | 'note'>): Promise<Calibration>
+  saveRule(workspaceId: string, rule: RuleInput, id?: string): Promise<Rule>
+  deleteRule(rule: Rule): Promise<void>
 }
 
 /**

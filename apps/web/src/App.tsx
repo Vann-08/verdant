@@ -15,6 +15,10 @@ import { Rooms, Zones } from './pages/ops/RoomsZones'
 import { Activities, HarvestRecords } from './pages/ops/Activities'
 import { Business, HarvestForecast, Resources } from './pages/ops/ManagerInsights'
 import { Facilities, People, Reports } from './pages/ops/ManagerAdmin'
+import { MqttMonitoring, TechnicalOverview } from './pages/eng/Overview'
+import Devices from './pages/eng/Devices'
+import Automation from './pages/eng/Automation'
+import Calibration from './pages/eng/Calibration'
 import Overview from './pages/Overview'
 import Library from './pages/Library'
 import Environment from './pages/Environment'
@@ -121,6 +125,11 @@ function ViewFor({ view, item, go }: { view: View; item: NavItem; go: (p: PageKe
       case 'mgr-resources': return <Resources />
       case 'mgr-people': return <People />
       case 'mgr-reports': return <Reports />
+      case 'eng-technical': return <TechnicalOverview />
+      case 'eng-devices': return <Devices />
+      case 'eng-automation': return <Automation />
+      case 'eng-mqtt': return <MqttMonitoring />
+      case 'eng-calibration': return <Calibration />
     }
   }
   switch (view.page) {

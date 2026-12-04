@@ -47,6 +47,7 @@ export type RolePage =
   | 'permissions-matrix' | 'grower-cycles' | 'grower-care' | 'grower-health' | 'grower-harvest'
   | 'ops-rooms' | 'ops-zones' | 'ops-activities' | 'ops-harvests'
   | 'mgr-business' | 'mgr-facilities' | 'mgr-forecast' | 'mgr-resources' | 'mgr-people' | 'mgr-reports'
+  | 'eng-technical' | 'eng-devices' | 'eng-automation' | 'eng-mqtt' | 'eng-calibration'
 
 const page = (p: PageKey): View => ({ kind: 'page', page: p })
 const role = (p: RolePage): View => ({ kind: 'role-page', page: p })
@@ -82,14 +83,14 @@ export const NAVIGATION: Record<Experience, NavItem[]> = {
     { key: 'reports', label: 'Reports', icon: FileBarChart, view: role('mgr-reports'), permission: 'report.export', tab: true },
   ],
   engineer: [
-    { key: 'technical', label: 'Technical Overview', icon: Cpu, view: planned(5, 'Device health, data freshness and open faults across the facility.'), permission: 'device.read', tab: true },
+    { key: 'technical', label: 'Technical Overview', icon: Cpu, view: role('eng-technical'), permission: 'device.read', tab: true },
     { key: 'telemetry', label: 'Sensor Telemetry', icon: Activity, view: page('environment'), permission: 'sensor.read', tab: true },
-    { key: 'devices', label: 'Device Management', icon: Boxes, view: planned(5, 'Register ESP32 nodes, light drivers and pumps, and place them down to rack and level.'), permission: 'device.read', tab: true },
+    { key: 'devices', label: 'Device Management', icon: Boxes, view: role('eng-devices'), permission: 'device.read', tab: true },
     { key: 'lighting', label: 'Lighting Configuration', icon: SunMedium, view: page('lighting'), permission: 'lighting.read' },
     { key: 'irrigation', label: 'Irrigation Control', icon: Droplets, view: page('irrigation'), permission: 'irrigation.control' },
-    { key: 'automation', label: 'Automation Rules', icon: Workflow, view: planned(5, 'If-this-then-that rules within each device’s safety limits.'), permission: 'automation.manage' },
-    { key: 'mqtt', label: 'MQTT Monitoring', icon: Radio, view: planned(5, 'Live topics and messages from connected devices, once real hardware is attached.'), permission: 'device.read' },
-    { key: 'calibration', label: 'Calibration', icon: FlaskConical, view: planned(5, 'Compare a sensor with a reference reading and save the offset, recorded in the audit log.'), permission: 'sensor.calibrate' },
+    { key: 'automation', label: 'Automation Rules', icon: Workflow, view: role('eng-automation'), permission: 'automation.manage' },
+    { key: 'mqtt', label: 'MQTT Monitoring', icon: Radio, view: role('eng-mqtt'), permission: 'device.read' },
+    { key: 'calibration', label: 'Calibration', icon: FlaskConical, view: role('eng-calibration'), permission: 'sensor.calibrate' },
     { key: 'diagnostics', label: 'System Diagnostics', icon: Stethoscope, view: page('settings'), permission: 'device.read', tab: true },
   ],
   admin: [
