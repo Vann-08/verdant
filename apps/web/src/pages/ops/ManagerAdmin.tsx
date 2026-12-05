@@ -174,13 +174,13 @@ export function People() {
               return (
                 <li key={p.userId} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-start">
                   <div className="min-w-0 flex-1">
-                    <p className="text-[14px] font-semibold">{p.displayName || p.email}{self && <span className="ml-2 text-[12px] font-normal text-ink-3">{t('You')}</span>}</p>
+                    <p className="text-[14px] font-semibold">{p.displayName || p.email}{p.isOwner && <span className="ml-2 text-[12px] font-normal text-botanical">{t('Owner')}</span>}{self && <span className="ml-2 text-[12px] font-normal text-ink-3">{t('You')}</span>}</p>
                     <p className="truncate text-[12.5px] text-ink-3">{p.email} · {t('joined {date}', { date: fmtDate(p.joinedAt.slice(0, 10)) })}</p>
                     <ul className="mt-2 flex flex-wrap gap-1.5">
                       {p.grants.map((g) => (
                         <li key={g.id} className="flex items-center gap-1 rounded-full bg-ivory py-0.5 pl-3 pr-1 text-[12.5px]">
                           <b className="font-semibold">{t(roleLabel(g.roleKey))}</b><span className="text-ink-3">· {scopeLabel(g.scope, structure, t)}</span>
-                          {!self && <button className="rounded-full p-0.5 text-ink-3 hover:text-crit" aria-label={t('Remove role')} onClick={() => void run(() => org.revoke(g.id), 'Role removed').catch(() => {})}><X className="size-3.5" /></button>}
+                          {!self && !(p.isOwner && g.scope.type === 'workspace' && g.roleKey === 'manager') && <button className="rounded-full p-0.5 text-ink-3 hover:text-crit" aria-label={t('Remove role')} onClick={() => void run(() => org.revoke(g.id), 'Role removed').catch(() => {})}><X className="size-3.5" /></button>}
                         </li>
                       ))}
                       {p.grants.length === 0 && <li className="text-[12.5px] text-ink-3">{t('No roles. They can see nothing here.')}</li>}
@@ -189,7 +189,7 @@ export function People() {
                   {!self && (
                     <div className="flex shrink-0 gap-2">
                       <GrantRole structure={structure} onGrant={(role, scope) => run(() => org.grant(ws.id, p.userId, role, scope), 'Role added')} />
-                      <button className="btn btn-danger h-8" onClick={() => setRemoving(p)}>{t('Remove')}</button>
+                      {!p.isOwner && <button className="btn btn-danger h-8" onClick={() => setRemoving(p)}>{t('Remove')}</button>}
                     </div>
                   )}
                 </li>
@@ -197,7 +197,7 @@ export function People() {
             })}
           </ul>
         )}
-        <p className="mt-2 text-[12px] text-ink-3">{t('Nobody can change their own roles. Every change is recorded in the audit log.')}</p>
+        <p className="mt-2 text-[12px] text-ink-3">{t('Nobody can change their own roles, and the owner cannot be removed. Every change is recorded in the audit log.')}</p>
       </section>
       {removing && (
         <Confirm title={t('Remove {name}?', { name: removing.displayName || removing.email })} tone="danger" confirmLabel={t('Remove')} onCancel={() => setRemoving(null)}
@@ -278,7 +278,13 @@ export function Reports() {
 }
 
 function csv(rows: (string | number | null | undefined)[][]) {
-  return rows.map((r) => r.map((v) => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s }).join(',')).join('\n')
+  const cell = (v: string | number | null | undefined) => {
+    let s = v == null ? '' : String(v)
+    // Text starting with = + - @ (or tab / CR) runs as a formula in Excel and Sheets. Numbers stay numbers.
+    if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`
+    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+  }
+  return rows.map((r) => r.map(cell).join(',')).join('\n')
 }
 
 function download(name: string, text: string) {

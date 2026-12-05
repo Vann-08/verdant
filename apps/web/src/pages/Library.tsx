@@ -49,7 +49,7 @@ function Specs({ p, dense }: { p: PlantPreset; dense?: boolean }) {
     ['DLI', `${p.dli.min}–${p.dli.max} mol/m²/day`, METRIC_META.dli.help],
     ['Photoperiod', t('{h} h light', { h: p.photoperiod })],
     ['Method', t(p.method)],
-    ['Difficulty', <Difficulty d={p.difficulty} />],
+    ['Difficulty', <Difficulty key="difficulty" d={p.difficulty} />],
   ]
   return (
     <dl className={`divide-y divide-line text-[12.5px] ${dense ? '' : ''}`}>
