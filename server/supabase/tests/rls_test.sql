@@ -311,3 +311,38 @@ select t.refused($$ insert into automation_rules (workspace_id, facility_id, roo
 select t.as_user('00000000-0000-0000-0000-00000000000a');
 select t.ok(exists (select 1 from audit_log where entity = 'automation_rules' and actor_id = '00000000-0000-0000-0000-00000000000c'), 'Rule changes are audited with the engineer as actor');
 reset role;
+
+-- 13. Review fixes: the owner stays, and personal workspaces stay personal.
+set role authenticated;
+select t.as_user('00000000-0000-0000-0000-00000000000a');
+select add_member_by_email((select org from ctx), 'citra@example.test', 'manager');
+select t.ok((select is_owner from workspace_people((select org from ctx)) where user_id = '00000000-0000-0000-0000-00000000000a'), 'The people list marks Ana as owner');
+select t.ok(not (select is_owner from workspace_people((select org from ctx)) where user_id = '00000000-0000-0000-0000-00000000000c'), 'Other managers are not owners');
+
+-- Citra, a second manager, cannot push Ana out.
+select t.as_user('00000000-0000-0000-0000-00000000000c');
+with d as (delete from role_grants g using roles r where r.id = g.role_id and r.key = 'manager'
+  and g.workspace_id = (select org from ctx) and g.user_id = '00000000-0000-0000-0000-00000000000a' returning 1)
+select t.ok((select count(*) from d) = 0, 'A manager cannot revoke the owner''s Manager role');
+with d as (delete from workspace_members where workspace_id = (select org from ctx) and user_id = '00000000-0000-0000-0000-00000000000a' returning 1)
+select t.ok((select count(*) from d) = 0, 'A manager cannot remove the owner');
+
+-- Ana cannot walk away and leave the organization without its owner.
+select t.as_user('00000000-0000-0000-0000-00000000000a');
+with d as (delete from workspace_members where workspace_id = (select org from ctx) and user_id = '00000000-0000-0000-0000-00000000000a' returning 1)
+select t.ok((select count(*) from d) = 0, 'The owner cannot leave the organization');
+select t.ok(exists (select 1 from my_roles((select org from ctx)) where role_key = 'manager'), 'Ana is still Owner / Manager');
+
+-- Other managers can still be managed as before.
+with d as (delete from role_grants where workspace_id = (select org from ctx) and user_id = '00000000-0000-0000-0000-00000000000c' returning 1)
+select t.ok((select count(*) from d) >= 1, 'The owner can revoke another manager''s roles');
+select t.ok(not exists (select 1 from role_grants where workspace_id = (select org from ctx) and user_id = '00000000-0000-0000-0000-00000000000c'), 'Citra holds no roles in the organization any more');
+with d as (delete from workspace_members where workspace_id = (select org from ctx) and user_id = '00000000-0000-0000-0000-00000000000c' returning 1)
+select t.ok((select count(*) from d) = 1, 'The owner can remove another member');
+
+-- Nobody is slipped into a personal workspace, even with a direct insert.
+select t.refused($$
+  insert into workspace_members (workspace_id, user_id)
+  select id, '00000000-0000-0000-0000-00000000000b' from workspaces where kind = 'personal' and created_by = '00000000-0000-0000-0000-00000000000a'
+$$, 'Members cannot be inserted into a personal workspace');
+reset role;

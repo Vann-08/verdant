@@ -14,5 +14,7 @@ export interface Person {
   displayName: string
   email: string
   joinedAt: string
+  /** Created the workspace. The owner cannot be removed, leave, or lose their starting role. */
+  isOwner: boolean
   grants: Grant[]
 }

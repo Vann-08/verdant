@@ -35,7 +35,7 @@ export function SensorDrawer({ sensor, all, onClose, onOpen }: { sensor: SensorS
     ['Mounting', t(d.mount)],
     ...(zone ? [['Deck height', `${fmt(TIER_HEIGHT_M[zone.level], 2)} m`] as [string, React.ReactNode]] : []),
     ['Hardware', d.model],
-    ['Data source', <SourceTag kind="simulated" />],
+    ['Data source', <SourceTag key="source" kind="simulated" />],
     ['Last reading', sensor.lastSeen ? new Date(sensor.lastSeen).toLocaleTimeString(locale()) : '—'],
   ]
 

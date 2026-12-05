@@ -70,7 +70,7 @@ export function supabaseOrg(sb: SupabaseClient): OrgRepo {
         grants.set(x.user_id as string, list)
       }
       return ((p.data ?? []) as Row[]).map((x): Person => ({
-        userId: x.user_id as string, displayName: (x.display_name as string) || '', email: (x.email as string) ?? '', joinedAt: x.joined_at as string,
+        userId: x.user_id as string, displayName: (x.display_name as string) || '', email: (x.email as string) ?? '', joinedAt: x.joined_at as string, isOwner: x.is_owner === true,
         grants: grants.get(x.user_id as string) ?? [],
       }))
     },
