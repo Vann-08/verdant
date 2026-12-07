@@ -1,0 +1,61 @@
+# Nightly encrypted backup of the VERDANT Supabase database.
+# Setup and restore: see "Database backups" in README.md.
+name: Database backup
+
+on:
+  schedule:
+    - cron: "0 19 * * *" # 19:00 UTC = 02:00 WIB (Asia/Jakarta)
+  workflow_dispatch: # "Run workflow" button in the Actions tab
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    # Forks have no secrets; only run in the real repository.
+    if: github.repository == 'Vann-08/verdant'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check secrets
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          missing=0
+          [ -n "$SUPABASE_DB_URL" ] || { echo "::error::Secret SUPABASE_DB_URL is not set"; missing=1; }
+          [ -n "$BACKUP_PASSPHRASE" ] || { echo "::error::Secret BACKUP_PASSPHRASE is not set"; missing=1; }
+          [ ${#BACKUP_PASSPHRASE} -ge 20 ] || [ -z "$BACKUP_PASSPHRASE" ] || { echo "::error::BACKUP_PASSPHRASE must be at least 20 characters"; missing=1; }
+          exit $missing
+
+      # pg_dump must be at least the server's major version (Supabase runs 15 or 17).
+      - name: Install PostgreSQL 17 client
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common >/dev/null
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
+          sudo apt-get install -y -qq postgresql-client-17 >/dev/null
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+
+      - name: Dump and encrypt
+        env:
+          DATABASE_URL: ${{ secrets.SUPABASE_DB_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: bash server/supabase/backup/dump.sh backup-out
+
+      # Public repository: artifacts can be downloaded by any signed-in GitHub user,
+      # so only the encrypted file is uploaded. It is useless without the passphrase.
+      - name: Upload encrypted backup
+        uses: actions/upload-artifact@v4
+        with:
+          name: verdant-db-${{ github.run_number }}
+          path: backup-out/*.tar.gz.gpg
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
