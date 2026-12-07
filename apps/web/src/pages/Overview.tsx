@@ -14,8 +14,10 @@ import { SourceTag, StatusMark, Tip } from '../components/ui/primitives'
 import { SensorStatusMark } from '../components/SensorStatus'
 import { SensorDrawer } from '../components/SensorDrawer'
 import { fmt, fmtRange, isLitNow, targetFor } from '../lib/metrics'
-import { addDays, fmtDate, lightingEnergy, lightsEndTime, parseISODate, rangeStatus, referenceHeight, type Status } from '../lib/horticulture'
-import { isActive, plantsInZone, sensorKey, TIER_HEIGHT_M, zoneAdjust, zoneById, SENSORS } from '../lib/facility'
+import { addDays, cycleProgress, fmtDate, lightingEnergy, lightsEndTime, parseISODate, rangeStatus, referenceHeight, type Status } from '../lib/horticulture'
+import { isActive, plantsInZone, sensorKey, tierHeightM, zoneAdjust, zoneById } from '../lib/facility'
+import { areaOf, cycleAt, plantedZones, rackOfZone } from '../lib/layout'
+import { CropsOnRacks } from './overview/CropsOnRacks'
 import { PhaseTimeline } from '../components/viz/PhaseTimeline'
 import { timeAgo } from '../components/layout/Shell'
 import { numLocale, useT } from '../i18n'
@@ -73,22 +75,29 @@ function Reading({ metric, sensorCount }: { metric: MetricKey; sensorCount: numb
 // ---------------------------------------------------------------------------
 
 export default function Overview({ go }: { go: (p: PageKey) => void }) {
-  const { state, preset, live } = useApp()
+  const { state, cycle, preset, live, zones, presetOf, sensors: defs } = useApp()
   const { progress, dli } = useDerived()
   const { sensors, alerts, lit } = useFacility()
   const { t } = useT()
   const twinRef = useRef<HTMLDivElement>(null)
-  const firstAlertZone = alerts.find((a) => a.zoneId && isActive(state.cycle, a.zoneId))?.zoneId
-  const [zoneId, setZoneId] = useState<string>(() => firstAlertZone ?? state.cycle.zoneIds[0] ?? 'A1')
+  const firstAlertZone = alerts.find((a) => a.zoneId && isActive(state.cycles, a.zoneId))?.zoneId
+  const [picked, setZoneId] = useState<string>(() => firstAlertZone ?? cycle.zoneIds[0] ?? zones[0].id)
+  // The picked tier can disappear when the layout changes.
+  const zoneId = zones.some((z) => z.id === picked) ? picked : zones[0].id
   const [sensorOpen, setSensorOpen] = useState<string | null>(null)
   const pumpRunning = false
-  const sites = state.cycle.zoneIds.length * 72
+  const planted = plantedZones(state.cycles)
+  const sites = zones.filter((z) => planted.includes(z.id)).reduce((n, z) => n + z.capacity, 0)
+  const totalPlants = state.cycles.reduce((n, c) => n + c.plantCount, 0)
+  const totalYieldKg = state.cycles.reduce((n, c) => n + (c.plantCount * presetOf(c).yieldPerPlantG) / 1000, 0)
+  const many = state.cycles.length > 1
+  const idle = state.cycles.length === 0
   const zoneAlerts = useMemo(() => {
     const m: Record<string, Severity> = {}
     for (const a of alerts) if (a.zoneId && (!m[a.zoneId] || a.severity === 'critical')) m[a.zoneId] = a.severity
     return m
   }, [alerts])
-  const sensorCount = (m: MetricKey) => SENSORS.filter((s) => s.metric === m).length
+  const sensorCount = (m: MetricKey) => defs.filter((s) => s.metric === m).length
   const openSensor = sensors.find((s) => sensorKey(s.def) === sensorOpen)
 
   const focusAlert = (a: ActiveAlert) => {
@@ -101,8 +110,8 @@ export default function Overview({ go }: { go: (p: PageKey) => void }) {
     [t('Growth stage'), t(progress.phase.label), t('day {a} of {b}', { a: progress.dayInPhase, b: progress.phase.days })],
     [t('Harvest window'), t('{a} to {b}', { a: fmtDate(progress.harvestStart, { day: 'numeric', month: 'short' }), b: fmtDate(progress.harvestEnd, { day: 'numeric', month: 'short' }) }),
       progress.daysToHarvest ? t('in {n} days', { n: progress.daysToHarvest }) : t('Harvest window open')],
-    [t('Plants cultivated'), state.cycle.plantCount.toLocaleString(numLocale()), t('{z} zones, {s} sites', { z: state.cycle.zoneIds.length, s: sites })],
-    [t('Expected yield'), `${fmt((state.cycle.plantCount * preset.yieldPerPlantG) / 1000, 0)} kg`, t('{g} g per plant', { g: preset.yieldPerPlantG })],
+    [t('Plants cultivated'), totalPlants.toLocaleString(numLocale()), many ? t('{z} zones, {s} sites, {c} crops', { z: planted.length, s: sites, c: state.cycles.length }) : t('{z} zones, {s} sites', { z: planted.length, s: sites })],
+    [t('Expected yield'), `${fmt(totalYieldKg, 0)} kg`, many ? t('All crops on the racks') : t('{g} g per plant', { g: preset.yieldPerPlantG })],
     [t('Light window'), `${state.lighting.startTime}–${lightsEndTime(state.lighting)}`, t('{h} h, DLI {d}', { h: state.lighting.photoperiod, d: fmt(dli, 1) })],
   ]
 
@@ -111,12 +120,12 @@ export default function Overview({ go }: { go: (p: PageKey) => void }) {
       {/* 1–2. Cycle and species */}
       <section className="grid grid-cols-1 gap-x-10 gap-y-6 border-b border-line pb-7 xl:grid-cols-12">
         <div className="xl:col-span-4">
-          <p className="text-[12.5px] text-ink-3">{t('Current growing cycle, planted {date}', { date: fmtDate(state.cycle.plantingDate) })}</p>
+          <p className="text-[12.5px] text-ink-3">{idle ? t('Nothing planted. Room settings follow the last crop') : t(many ? 'Leading crop, sets the room climate. Planted {date}' : 'Current growing cycle, planted {date}', { date: fmtDate(cycle.plantingDate) })}</p>
           <h1 className="display mt-1 text-[40px] font-[400] leading-[1.05] text-ink">{t(preset.commonName)}</h1>
           <p className="display mt-1 text-[15px] italic text-ink-3">{preset.scientificName}, {preset.family}</p>
-          <p className="mt-4 max-w-sm text-[13px] leading-relaxed text-ink-2"><b className="font-semibold text-ink">{t('{p} phase', { p: progress.phase.label })}.</b> {t(progress.phase.note)}</p>
+          {!idle && <p className="mt-4 max-w-sm text-[13px] leading-relaxed text-ink-2"><b className="font-semibold text-ink">{t('{p} phase', { p: progress.phase.label })}.</b> {t(progress.phase.note)}</p>}
         </div>
-        <dl className="grid grid-cols-2 border-l-0 border-line sm:grid-cols-3 xl:col-span-8">
+        {!idle && <><dl className="grid grid-cols-2 border-l-0 border-line sm:grid-cols-3 xl:col-span-8">
           {facts.map(([k, v, sub], i) => (
             <div key={k} className={`border-line py-3 pr-4 ${i % 3 ? 'sm:border-l sm:pl-5' : ''} ${i % 2 ? 'max-sm:border-l max-sm:pl-4' : ''} ${i >= 3 ? 'sm:border-t' : ''} ${i >= 2 ? 'max-sm:border-t' : ''}`}>
               <dt className="k">{k}</dt>
@@ -126,21 +135,23 @@ export default function Overview({ go }: { go: (p: PageKey) => void }) {
           ))}
         </dl>
         <div className="xl:col-span-12">
-          <PhaseTimeline preset={preset} progress={progress} plantingDate={state.cycle.plantingDate} />
-        </div>
+          <PhaseTimeline preset={preset} progress={progress} plantingDate={cycle.plantingDate} />
+        </div></>}
       </section>
+
+      <CropsOnRacks go={go} onZone={(z) => { setZoneId(z); twinRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }) }} />
 
       {/* 3. Room conditions */}
       <section aria-labelledby="cond-h">
         <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
           <div>
             <h2 id="cond-h" className="flex items-center gap-2.5 display text-[22px] font-[440]">{t('Room conditions')} <SourceTag kind="simulated" /></h2>
-            <p className="text-[12.5px] text-ink-3">{t('Room averages from {n} simulated sensors, refreshed every {s} s. Shaded bands are the targets in force.', { n: SENSORS.length, s: state.settings.pollSeconds })}</p>
+            <p className="text-[12.5px] text-ink-3">{t('Room averages from {n} simulated sensors, refreshed every {s} s. Shaded bands are the targets in force.', { n: defs.length, s: state.settings.pollSeconds })}</p>
           </div>
-          <button className="flex items-center gap-1 text-[12.5px] font-medium text-botanical hover:underline" onClick={() => go('environment')}>{t('All {n} sensors', { n: SENSORS.length })} <ArrowUpRight className="size-3.5" /></button>
+          <button className="flex items-center gap-1 text-[12.5px] font-medium text-botanical hover:underline" onClick={() => go('environment')}>{t('All {n} sensors', { n: defs.length })} <ArrowUpRight className="size-3.5" /></button>
         </div>
         <div className="grid grid-cols-2 border-y border-line bg-paper sm:grid-cols-4 xl:grid-cols-7 [&>*]:border-line max-xl:[&>*]:border-b [&>*:not(:first-child)]:border-l">
-          {STRIP.map((m) => <Reading key={m} metric={m} sensorCount={m === 'dli' ? SENSORS.filter((s) => s.metric === 'ppfd').length : sensorCount(m)} />)}
+          {STRIP.map((m) => <Reading key={m} metric={m} sensorCount={m === 'dli' ? sensorCount('ppfd') : sensorCount(m)} />)}
         </div>
       </section>
 
@@ -150,12 +161,12 @@ export default function Overview({ go }: { go: (p: PageKey) => void }) {
           <div className="flex flex-wrap items-end justify-between gap-3 border-b border-white/8 px-5 py-4">
             <div>
               <h2 id="rack-h" className="display text-[20px] font-[420]">{t('Growing room, rack elevation')}</h2>
-              <p className="text-[12px] text-sage">{t('Select a tray to inspect its zone. {a} of {b} zones planted.', { a: state.cycle.zoneIds.length, b: 12 })}</p>
+              <p className="text-[12px] text-sage">{t('Select a tray to inspect its zone. {a} of {b} zones planted.', { a: planted.length, b: zones.length })}</p>
             </div>
             <Legend />
           </div>
-          <div className="overflow-x-auto px-3 pb-2 pt-4"><div className="min-w-[680px]">
-            <FacilityTwin preset={preset} activeZones={state.cycle.zoneIds} plantsIn={(z) => plantsInZone(state.cycle, z)} growth={progress.pct / 100}
+          <div className="overflow-x-auto px-3 pb-2 pt-4"><div style={{ minWidth: Math.max(680, state.layout.length * 230) }}>
+            <FacilityTwin layout={state.layout} zones={zones} cycles={state.cycles} presetOf={presetOf} growthOf={(c) => cycleProgress(c, presetOf(c)).pct / 100}
               lit={lit} lightsEnabled={state.lighting.on} pumpRunning={pumpRunning} sensors={sensors} zoneAlerts={zoneAlerts} selected={zoneId} onSelect={setZoneId} />
           </div></div>
           <RackTotals sensors={sensors} />
@@ -198,7 +209,7 @@ export default function Overview({ go }: { go: (p: PageKey) => void }) {
 
       {/* 7. Growth */}
       <section className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-        <GrowthSummary go={go} />
+        {idle ? <div className="xl:col-span-8" /> : <GrowthSummary go={go} />}
         <div className="xl:col-span-4">
           <h2 className="display mb-3 text-[20px] font-[440]">{t('Recent activity')}</h2>
           <ul className="divide-y divide-line border-y border-line">
@@ -219,16 +230,16 @@ export default function Overview({ go }: { go: (p: PageKey) => void }) {
 }
 
 function RackTotals({ sensors }: { sensors: ReturnType<typeof useFacility>['sensors'] }) {
-  const { state } = useApp()
+  const { state, zones: all } = useApp()
   const { t } = useT()
   const lit = isLitNow(state.lighting)
   return (
-    <dl className="mt-auto grid grid-cols-3 border-t border-white/8">
-      {(['A', 'B', 'C'] as const).map((r, i) => {
-        const zones = state.cycle.zoneIds.filter((z) => z.startsWith(r))
-        const plants = zones.reduce((s, z) => s + plantsInZone(state.cycle, z), 0)
-        const watts = lit ? (state.lighting.ppfd * zones.length * 2.4) / state.lighting.efficacy : 0
-        const rs = sensors.filter((s) => s.def.zoneId?.startsWith(r))
+    <dl className="mt-auto grid overflow-x-auto border-t border-white/8" style={{ gridTemplateColumns: `repeat(${state.layout.length}, minmax(150px, 1fr))` }}>
+      {state.layout.map(({ id: r }, i) => {
+        const zones = plantedZones(state.cycles).filter((z) => rackOfZone(z) === r)
+        const plants = zones.reduce((s, z) => s + plantsInZone(cycleAt(state.cycles, z), z), 0)
+        const watts = lit ? (state.lighting.ppfd * areaOf(all, zones)) / state.lighting.efficacy : 0
+        const rs = sensors.filter((s) => s.def.zoneId && rackOfZone(s.def.zoneId) === r)
         const bad = rs.filter((s) => s.status === 'warning' || s.status === 'critical' || s.status === 'offline').length
         return (
           <div key={r} className={`px-5 py-3.5 ${i ? 'border-l border-white/8' : ''}`}>
@@ -260,16 +271,18 @@ function Legend() {
 // ---------------------------------------------------------------------------
 
 function ZoneInspector({ zoneId, go, onSensor, sensors }: { zoneId: string; go: (p: PageKey) => void; onSensor: (k: string) => void; sensors: ReturnType<typeof useFacility>['sensors'] }) {
-  const { state, preset, live } = useApp()
-  const { progress } = useDerived()
+  const { state, preset: leadPreset, live, zones, presetOf } = useApp()
   const { t } = useT()
-  const zone = zoneById(zoneId)
-  const active = isActive(state.cycle, zone.id)
-  const plants = plantsInZone(state.cycle, zone.id)
+  const zone = zoneById(zones, zoneId)!
+  const cycle = cycleAt(state.cycles, zone.id)
+  const active = !!cycle
+  const preset = cycle ? presetOf(cycle) : leadPreset
+  const progress = cycleProgress(cycle ?? { plantingDate: new Date().toISOString().slice(0, 10) }, preset)
+  const plants = plantsInZone(cycle, zone.id)
   const lit = isLitNow(state.lighting)
   const snap = live.snapshot
   const mine = sensors.filter((s) => s.def.zoneId === zone.id)
-  const rackSensors = sensors.filter((s) => s.def.zoneId?.startsWith(zone.rack))
+  const rackSensors = sensors.filter((s) => s.def.zoneId && rackOfZone(s.def.zoneId) === zone.rack)
   const watts = active && lit ? (state.lighting.ppfd * zone.areaM2) / state.lighting.efficacy : 0
   const rows: MetricKey[] = ['airTemp', 'humidity', 'co2', 'ppfd', 'substrateMoisture', 'airflow']
 
@@ -278,7 +291,7 @@ function ZoneInspector({ zoneId, go, onSensor, sensors }: { zoneId: string; go: 
       <div className="flex items-start justify-between gap-3 border-b border-line py-4">
         <div>
           <h2 className="tech text-[22px] leading-none text-ink">{t('Zone {id}', { id: zone.id })}</h2>
-          <p className="mt-1.5 text-[12.5px] text-ink-2">{t('Rack {r}, tier {l}, deck at {h} m', { r: zone.rack, l: zone.level, h: fmt(TIER_HEIGHT_M[zone.level], 2) })}</p>
+          <p className="mt-1.5 text-[12.5px] text-ink-2">{t('Rack {r}, tier {l}, deck at {h} m', { r: zone.rack, l: zone.level, h: fmt(tierHeightM(zone.level), 2) })}</p>
         </div>
         <span className={`rounded-[2px] px-2 py-0.5 text-[11.5px] font-semibold ${active ? 'bg-lime text-forest' : 'bg-line text-ink-2'}`}>{t(active ? 'Active' : 'Idle')}</span>
       </div>
@@ -287,6 +300,8 @@ function ZoneInspector({ zoneId, go, onSensor, sensors }: { zoneId: string; go: 
         <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-b border-line py-4 text-[12.5px]">
           <div><dt className="k">{t('Crop')}</dt><dd className="mt-0.5 font-semibold">{t(preset.commonName)}</dd></div>
           <div><dt className="k">{t('Stage')}</dt><dd className="mt-0.5 font-semibold">{t('{p}, day {d}', { p: progress.phase.label, d: progress.dap })}</dd></div>
+          <div><dt className="k">{t('Planted')}</dt><dd className="num mt-0.5 font-semibold">{fmtDate(cycle!.plantingDate, { day: 'numeric', month: 'short' })}</dd></div>
+          <div><dt className="k">{t('Harvest window')}</dt><dd className="num mt-0.5 font-semibold">{progress.daysToHarvest ? t('in {n} days', { n: progress.daysToHarvest }) : t('Harvest window open')}</dd></div>
           <div className="col-span-2">
             <dt className="k flex justify-between"><span>{t('Plant sites used')}</span><span className="num text-ink-2">{plants} / {zone.capacity}</span></dt>
             <dd className="mt-1.5 h-1.5 bg-line"><div className="h-full bg-botanical" style={{ width: `${(plants / zone.capacity) * 100}%` }} /></dd>
@@ -309,7 +324,7 @@ function ZoneInspector({ zoneId, go, onSensor, sensors }: { zoneId: string; go: 
               const meta = METRIC_META[m]
               const room = snap?.[m]
               const v = room ? zoneAdjust(m, room.value, zone, active) : null
-              const band = targetFor(m, state.targets, state.lighting, preset)
+              const band = targetFor(m, state.targets, state.lighting, leadPreset)
               const idle = v == null || (m === 'ppfd' && (!active || !lit))
               const st: Status = idle || v == null ? 'idle' : rangeStatus(v, band)
               return (
@@ -352,12 +367,12 @@ function ZoneInspector({ zoneId, go, onSensor, sensors }: { zoneId: string; go: 
 // ---------------------------------------------------------------------------
 
 function LightingStatus({ go }: { go: (p: PageKey) => void }) {
-  const { state, live } = useApp()
+  const { state, live, zones } = useApp()
   const { dli } = useDerived()
   const { t } = useT()
   const l = state.lighting
   const lit = isLitNow(l)
-  const area = state.cycle.zoneIds.length * 2.4
+  const area = areaOf(zones, plantedZones(state.cycles))
   const energy = lightingEnergy(l, area)
   const delivered = accumulatedDLI(l, new Date())
   const measured = live.snapshot?.ppfd.value
@@ -396,12 +411,12 @@ function LightingStatus({ go }: { go: (p: PageKey) => void }) {
 // ---------------------------------------------------------------------------
 
 function GrowthSummary({ go }: { go: (p: PageKey) => void }) {
-  const { state, preset } = useApp()
+  const { cycle, preset } = useApp()
   const { progress } = useDerived()
   const { t } = useT()
   const curve = useMemo(() => Array.from({ length: progress.totalDays + 1 }, (_, d) => ({ dap: d, ref: referenceHeight(preset, d, progress.totalDays) })), [preset, progress.totalDays])
-  const points = state.cycle.observations.filter((o) => o.heightCm != null).map((o) => ({ dap: o.dap, obs: o.heightCm! }))
-  const last = state.cycle.observations[state.cycle.observations.length - 1]
+  const points = cycle.observations.filter((o) => o.heightCm != null).map((o) => ({ dap: o.dap, obs: o.heightCm! }))
+  const last = cycle.observations[cycle.observations.length - 1]
   const delta = last?.heightCm != null ? last.heightCm - referenceHeight(preset, last.dap, progress.totalDays) : null
   const next = progress.phaseIndex < preset.phases.length - 1 ? progress.phaseIndex + 1 : null
   return (
@@ -433,7 +448,7 @@ function GrowthSummary({ go }: { go: (p: PageKey) => void }) {
             <div><dt className="k">{t('Against reference curve')}</dt><dd className="num mt-0.5 font-semibold">{delta >= 0 ? '+' : '−'}{fmt(Math.abs(delta), 1)} cm</dd></div>
           )}
           {next != null && (
-            <div><dt className="k">{t('{p} begins', { p: preset.phases[next].label })}</dt><dd className="num mt-0.5 font-semibold">{fmtDate(addDays(parseISODate(state.cycle.plantingDate), progress.phaseStarts[next]), { day: 'numeric', month: 'short' })}</dd></div>
+            <div><dt className="k">{t('{p} begins', { p: preset.phases[next].label })}</dt><dd className="num mt-0.5 font-semibold">{fmtDate(addDays(parseISODate(cycle.plantingDate), progress.phaseStarts[next]), { day: 'numeric', month: 'short' })}</dd></div>
           )}
         </dl>
       </div>

@@ -1,14 +1,21 @@
 import type { CareRecord, GardenCycle, GrowerData, HarvestRecord, HealthEntry, Place } from '../domain/grower'
-import { ZONES } from '../lib/horticulture'
+import { DEFAULT_LAYOUT, parseLayout, zonesOf } from '../lib/layout'
+import { browserState } from './local'
 import type { GrowerRepo } from './types'
 
 /**
  * Local mode keeps grower records in this browser, one key per workspace.
- * The places are the v1 rack: one facility, one room, zones A1 to C4.
+ * The places are the tiers of the room's rack layout (Settings → Rack layout):
+ * one facility, one room, one zone per tier.
  */
 const keyFor = (workspaceId: string) => `verdant.grower.v1.${workspaceId}`
 
-const LOCAL_PLACES: Place[] = ZONES.map((z) => ({
+export function localZones(ws: string) {
+  const saved = browserState.load(ws) as { layout?: unknown } | null
+  return zonesOf(parseLayout(saved?.layout) ?? DEFAULT_LAYOUT)
+}
+
+const localPlaces = (ws: string): Place[] => localZones(ws).map((z) => ({
   facilityId: 'local-facility', facilityName: 'Home',
   roomId: 'local-room', roomName: 'Growing room',
   zoneId: z.id, zoneName: `Zone ${z.id}`,
@@ -43,7 +50,7 @@ const now = () => new Date().toISOString()
 
 export const localGrower: GrowerRepo = {
   async load(ws) {
-    return { places: LOCAL_PLACES, ...read(ws), names: {} }
+    return { places: localPlaces(ws), ...read(ws), names: {} }
   },
   async createCycle(ws, i) {
     const c: GardenCycle = {

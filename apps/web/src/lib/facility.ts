@@ -1,8 +1,10 @@
 import type { ConnectionState, GrowingCycle, LightingConfig, MetricKey, SensorSnapshot, Zone } from '../domain/types'
-import { ZONES, rangeStatus } from './horticulture'
+import { rangeStatus } from './horticulture'
+import { tierHeightM } from './layout'
+import type { RackDef } from '../domain/types'
 
 /**
- * Physical layout of Growing Room 1 and the sensors installed in it.
+ * Sensors installed in the growing room, placed on the configured racks.
  *
  * The mock feed produces one room-level reading per metric. Real rooms are not
  * uniform: warm air rises, the lowest tier is the most humid, and each LED bar
@@ -11,13 +13,7 @@ import { ZONES, rangeStatus } from './horticulture'
  * A real adapter would supply per-sensor readings directly and skip this step.
  */
 
-export type Rack = 'A' | 'B' | 'C'
-export const RACKS: Rack[] = ['A', 'B', 'C']
-export const TIERS = [4, 3, 2, 1] as const
-/** Tier deck height above the floor in metres (top of tray). */
-export const TIER_HEIGHT_M: Record<number, number> = { 1: 0.35, 2: 0.95, 3: 1.55, 4: 2.15 }
-
-const RACK_BIAS: Record<Rack, Partial<Record<MetricKey, number>>> = {
+const KNOWN_BIAS: Record<string, Partial<Record<MetricKey, number>>> = {
   A: { airTemp: 0, humidity: 0, co2: 10, airflow: 0.02 },
   B: { airTemp: 0.15, humidity: 2, co2: -15, airflow: -0.03 }, // middle rack, least air exchange
   C: { airTemp: -0.2, humidity: -1, co2: 20, airflow: 0.04 },
@@ -27,12 +23,26 @@ const hash01 = (s: string) => {
   for (const c of s) h = (Math.imul(31, h) + c.charCodeAt(0)) | 0
   return ((h >>> 0) % 1000) / 1000
 }
+/** Small, stable per-rack offsets so racks do not read identically. */
+function rackBias(rack: string, metric: MetricKey): number {
+  const known = KNOWN_BIAS[rack]
+  if (known) return known[metric] ?? 0
+  const r = hash01(metric + rack) - 0.5
+  switch (metric) {
+    case 'airTemp': return r * 0.4
+    case 'humidity': return r * 3
+    case 'co2': return r * 40
+    case 'airflow': return r * 0.08
+    default: return 0
+  }
+}
 
-export const zoneById = (id: string) => ZONES.find((z) => z.id === id)!
-export const isActive = (cycle: GrowingCycle, zoneId: string) => cycle.zoneIds.includes(zoneId)
+export const zoneById = (zones: Zone[], id: string) => zones.find((z) => z.id === id)
+export const isActive = (cycles: GrowingCycle[], zoneId: string) => cycles.some((c) => c.zoneIds.includes(zoneId))
 
 /** Plants per zone: the cycle total spread over its zones, remainder to the first zones. */
-export function plantsInZone(cycle: GrowingCycle, zoneId: string) {
+export function plantsInZone(cycle: GrowingCycle | undefined, zoneId: string) {
+  if (!cycle) return 0
   const i = cycle.zoneIds.indexOf(zoneId)
   if (i < 0) return 0
   const n = cycle.zoneIds.length
@@ -42,7 +52,7 @@ export function plantsInZone(cycle: GrowingCycle, zoneId: string) {
 /** Room reading → reading at a given zone. Returns null when nothing is measured there. */
 export function zoneAdjust(metric: MetricKey, room: number, zone: Zone, active: boolean): number | null {
   const tier = zone.level - 2.5
-  const bias = RACK_BIAS[zone.rack][metric] ?? 0
+  const bias = rackBias(zone.rack, metric)
   switch (metric) {
     case 'airTemp': return room + tier * 0.3 + bias
     case 'humidity': return room - tier * 1.1 + bias
@@ -69,22 +79,40 @@ export interface SensorDef {
   offlineSinceMin?: number
 }
 
-const perRack = (r: Rack): SensorDef[] => [
-  { id: `TH-${r}4`, metric: 'airTemp', model: 'SHT45', zoneId: `${r}4`, mount: 'Canopy, top tier' },
-  { id: `TH-${r}4`, metric: 'humidity', model: 'SHT45', zoneId: `${r}4`, mount: 'Canopy, top tier' },
-  { id: `TH-${r}1`, metric: 'airTemp', model: 'SHT45', zoneId: `${r}1`, mount: 'Canopy, bottom tier' },
-  { id: `TH-${r}1`, metric: 'humidity', model: 'SHT45', zoneId: `${r}1`, mount: 'Canopy, bottom tier' },
-  { id: `CO2-${r}`, metric: 'co2', model: 'SCD41', zoneId: `${r}3`, mount: 'Rack upright, mid height' },
-  { id: `PAR-${r}2`, metric: 'ppfd', model: 'SQ-500', zoneId: `${r}2`, mount: 'Tray centre, canopy level' },
-  { id: `SM-${r}3`, metric: 'substrateMoisture', model: 'TEROS 10', zoneId: `${r}3`, mount: 'Root plug, tray centre', offlineSinceMin: r === 'B' ? 17 : undefined },
-  { id: `AF-${r}`, metric: 'airflow', model: 'FS7', zoneId: `${r}2`, mount: 'Across canopy, aisle side' },
-]
+/**
+ * The demo sensor kit on each rack: climate probes on the top and bottom
+ * tiers, CO₂ mid-height, PAR, substrate moisture and airflow on lower tiers.
+ * Racks with fewer tiers get the same kit squeezed onto the tiers they have.
+ */
+const perRack = (r: RackDef): SensorDef[] => {
+  const top = r.tiers
+  const at = (n: number) => `${r.id}${Math.min(n, top)}`
+  const out: SensorDef[] = [
+    { id: `TH-${r.id}${top}`, metric: 'airTemp', model: 'SHT45', zoneId: at(top), mount: 'Canopy, top tier' },
+    { id: `TH-${r.id}${top}`, metric: 'humidity', model: 'SHT45', zoneId: at(top), mount: 'Canopy, top tier' },
+  ]
+  if (top > 1) out.push(
+    { id: `TH-${r.id}1`, metric: 'airTemp', model: 'SHT45', zoneId: at(1), mount: 'Canopy, bottom tier' },
+    { id: `TH-${r.id}1`, metric: 'humidity', model: 'SHT45', zoneId: at(1), mount: 'Canopy, bottom tier' },
+  )
+  const mid = Math.max(1, top - 1)
+  out.push(
+    { id: `CO2-${r.id}`, metric: 'co2', model: 'SCD41', zoneId: at(mid), mount: 'Rack upright, mid height' },
+    { id: `PAR-${r.id}${Math.min(2, top)}`, metric: 'ppfd', model: 'SQ-500', zoneId: at(2), mount: 'Tray centre, canopy level' },
+    { id: `SM-${r.id}${Math.min(3, top)}`, metric: 'substrateMoisture', model: 'TEROS 10', zoneId: at(3), mount: 'Root plug, tray centre', offlineSinceMin: r.id === 'B' ? 17 : undefined },
+    { id: `AF-${r.id}`, metric: 'airflow', model: 'FS7', zoneId: at(2), mount: 'Across canopy, aisle side' },
+  )
+  return out
+}
 
-export const SENSORS: SensorDef[] = [
-  ...RACKS.flatMap(perRack),
-  { id: 'WT-R1', metric: 'waterTemp', model: 'DS18B20', mount: 'Nutrient reservoir' },
-  { id: 'LV-R1', metric: 'tankLevel', model: 'Ultrasonic', mount: 'Nutrient reservoir' },
-]
+/** Every installed sensor for a rack layout, plus the reservoir probes. */
+export function sensorsFor(layout: RackDef[]): SensorDef[] {
+  return [
+    ...layout.flatMap(perRack),
+    { id: 'WT-R1', metric: 'waterTemp', model: 'DS18B20', mount: 'Nutrient reservoir' },
+    { id: 'LV-R1', metric: 'tankLevel', model: 'Ultrasonic', mount: 'Nutrient reservoir' },
+  ]
+}
 
 export const sensorKey = (s: SensorDef) => `${s.id}:${s.metric}`
 
@@ -97,11 +125,11 @@ export interface SensorState {
 }
 
 export function readSensor(
-  def: SensorDef, snap: SensorSnapshot | null, conn: ConnectionState, cycle: GrowingCycle, lighting: LightingConfig, lit: boolean,
+  def: SensorDef, snap: SensorSnapshot | null, conn: ConnectionState, zones: Zone[], cycles: GrowingCycle[], lighting: LightingConfig, lit: boolean,
   band: { min: number; max: number },
 ): SensorState {
-  const zone = def.zoneId ? zoneById(def.zoneId) : undefined
-  const active = zone ? isActive(cycle, zone.id) : true
+  const zone = def.zoneId ? zoneById(zones, def.zoneId) : undefined
+  const active = zone ? isActive(cycles, zone.id) : true
   const room = snap?.[def.metric]
   if (def.offlineSinceMin != null) return { def, value: null, status: 'offline', lastSeen: Date.now() - def.offlineSinceMin * 60000 }
   if (!room) return { def, value: null, status: conn === 'offline' ? 'offline' : 'standby', lastSeen: null }
@@ -118,3 +146,5 @@ export function readSensor(
 export const SENSOR_STATUS_LABEL: Record<SensorStatus, string> = {
   normal: 'Normal', warning: 'Warning', critical: 'Critical', offline: 'Offline', standby: 'Standby',
 }
+
+export { tierHeightM }

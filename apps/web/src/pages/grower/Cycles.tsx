@@ -54,18 +54,18 @@ function CyclesPage() {
 
 /** Offers the cycle already shown on My Garden as a starting point. */
 function FirstCycle({ canStart, onStart }: { canStart: boolean; onStart: () => void }) {
-  const { state, preset } = useApp()
+  const { cycle, preset } = useApp()
   const { data, createCycle } = useGrower()
   const { t } = useT()
   const toast = useToast()
   const [busy, setBusy] = useState(false)
   const canIn = useCanIn()
-  const place = data.places.find((p) => p.zoneId === state.cycle.zoneIds[0]) ?? data.places.find((p) => canIn('growing_cycle.create', p))
+  const place = data.places.find((p) => p.zoneId === cycle.zoneIds[0]) ?? data.places.find((p) => canIn('growing_cycle.create', p))
   const copy = async () => {
     if (!place) return
     setBusy(true)
     try {
-      await createCycle({ place, presetId: preset.id, presetName: preset.commonName, name: null, plantCount: state.cycle.plantCount, plantingDate: state.cycle.plantingDate })
+      await createCycle({ place, presetId: preset.id, presetName: preset.commonName, name: null, plantCount: cycle.plantCount, plantingDate: cycle.plantingDate })
       toast({ tone: 'success', title: t('Cycle added'), body: t('{name} is now in your growing cycles.', { name: t(preset.commonName) }) })
     } catch (e) { toast({ tone: 'error', title: t('Could not add the cycle'), body: t((e as Error).message) }) } finally { setBusy(false) }
   }

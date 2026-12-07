@@ -157,7 +157,7 @@ function Sidebar({ nav, compact, open, size, collapsed, setCollapsed, close }: {
               {!compact && (
                 <div className="min-w-0">
                   <p className="truncate text-[13px] font-semibold text-ivory">{t(preset.commonName)}</p>
-                  <p className="num text-[12px] text-sage">{t('Day {d}, {phase}', { d: progress.dap, phase: progress.phase.label })}</p>
+                  <p className="num text-[12px] text-sage">{state.cycles.length ? t('Day {d}, {phase}', { d: progress.dap, phase: progress.phase.label }) : t('Nothing planted')}</p>
                 </div>
               )}
             </div>
@@ -166,7 +166,7 @@ function Sidebar({ nav, compact, open, size, collapsed, setCollapsed, close }: {
                 <div className="h-1 overflow-hidden rounded-full bg-white/10">
                   <div className="h-full rounded-full bg-lime transition-[width] duration-700" style={{ width: `${progress.pct}%` }} />
                 </div>
-                <p className="num mt-1.5 text-[11.5px] text-sage/80">{t('{p} plants in {z} zones', { p: state.cycle.plantCount, z: state.cycle.zoneIds.length })}</p>
+                <p className="num mt-1.5 text-[11.5px] text-sage/80">{t(state.cycles.length > 1 ? '{p} plants in {z} zones, {c} crops' : '{p} plants in {z} zones', { p: state.cycles.reduce((n, c) => n + c.plantCount, 0), z: state.cycles.reduce((n, c) => n + c.zoneIds.length, 0), c: state.cycles.length })}</p>
               </div>
             )}
           </button>

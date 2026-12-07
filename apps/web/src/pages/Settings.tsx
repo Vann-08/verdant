@@ -81,7 +81,7 @@ export default function SettingsPage() {
         <div className="flex items-center justify-between gap-4 pt-4">
           <div>
             <p className="text-[13.5px] font-medium">{t('Reset all data')}</p>
-            <p className="text-[12.5px] text-ink-3">{t('Restores the sample lettuce cycle, default targets and settings stored in this browser.')}</p>
+            <p className="text-[12.5px] text-ink-3">{t('Restores the sample crops, rack layout, default targets and settings stored in this browser.')}</p>
           </div>
           <button className="btn btn-danger" onClick={() => setConfirmReset(true)}><RotateCcw className="size-4" /> {t('Reset')}</button>
         </div>

@@ -16,6 +16,7 @@ const toCycle = (r: Row): GardenCycle => ({
   presetId: r.preset_id as string, presetName: r.preset_name as string, name: (r.name as string | null) ?? null,
   plantCount: r.plant_count as number, plantingDate: r.planting_date as string,
   status: r.status as GardenCycle['status'], endedOn: (r.ended_on as string | null) ?? null, createdAt: r.created_at as string, createdBy: str(r.created_by),
+  tiers: Array.isArray(r.tiers) ? (r.tiers as string[]) : undefined,
 })
 const toCare = (r: Row): CareRecord => ({
   id: r.id as string, cycleId: r.cycle_id as string, taskKey: r.task_key as string, title: (r.title as string | null) ?? null,

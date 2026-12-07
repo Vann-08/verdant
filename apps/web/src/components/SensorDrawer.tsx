@@ -8,32 +8,33 @@ import { Drawer, Segmented, SourceTag } from './ui/primitives'
 import { HistoryChart, CHART } from './viz/HistoryChart'
 import { SensorStatusMark } from './SensorStatus'
 import { fmt, fmtRange, targetFor } from '../lib/metrics'
-import { isActive, zoneAdjust, zoneById, TIER_HEIGHT_M, sensorKey, type SensorState } from '../lib/facility'
+import { isActive, zoneAdjust, zoneById, tierHeightM, sensorKey, type SensorState } from '../lib/facility'
+import { rackOfZone } from '../lib/layout'
 import { locale, useT } from '../i18n'
 
 /** Detail panel for one installed sensor: identity, mounting, live value, range and history. */
 export function SensorDrawer({ sensor, all, onClose, onOpen }: { sensor: SensorState; all: SensorState[]; onClose: () => void; onOpen: (key: string) => void }) {
-  const { state, preset } = useApp()
+  const { state, preset, zones } = useApp()
   const { t } = useT()
   const [range, setRange] = useState<TimeRange>('24h')
   const d = sensor.def
   const meta = METRIC_META[d.metric]
-  const zone = d.zoneId ? zoneById(d.zoneId) : undefined
+  const zone = d.zoneId ? zoneById(zones, d.zoneId) : undefined
   const hist = useHistory(d.metric, range)
   const band = targetFor(d.metric, state.targets, state.lighting, preset)
   const data = useMemo(() => {
     if (!hist.data) return null
-    let rows = zone ? hist.data.map((p) => ({ t: p.t, v: zoneAdjust(d.metric, p.v, zone, isActive(state.cycle, zone.id)) ?? 0 })) : hist.data
+    let rows = zone ? hist.data.map((p) => ({ t: p.t, v: zoneAdjust(d.metric, p.v, zone, isActive(state.cycles, zone.id)) ?? 0 })) : hist.data
     if (d.offlineSinceMin != null) rows = rows.filter((p) => p.t <= Date.now() - d.offlineSinceMin! * 60000)
     return rows
-  }, [hist.data, zone, d, state.cycle])
-  const neighbours = all.filter((s) => s.def.zoneId && zone && s.def.zoneId.startsWith(zone.rack) && sensorKey(s.def) !== sensorKey(d))
+  }, [hist.data, zone, d, state.cycles])
+  const neighbours = all.filter((s) => s.def.zoneId && zone && rackOfZone(s.def.zoneId) === zone.rack && sensorKey(s.def) !== sensorKey(d))
 
   const rows: [string, React.ReactNode][] = [
     ['Measures', t(meta.label)],
     ['Location', zone ? t('Rack {r}, tier {l}, zone {z}', { r: zone.rack, l: zone.level, z: zone.id }) : t('Nutrient reservoir')],
     ['Mounting', t(d.mount)],
-    ...(zone ? [['Deck height', `${fmt(TIER_HEIGHT_M[zone.level], 2)} m`] as [string, React.ReactNode]] : []),
+    ...(zone ? [['Deck height', `${fmt(tierHeightM(zone.level), 2)} m`] as [string, React.ReactNode]] : []),
     ['Hardware', d.model],
     ['Data source', <SourceTag key="source" kind="simulated" />],
     ['Last reading', sensor.lastSeen ? new Date(sensor.lastSeen).toLocaleTimeString(locale()) : '—'],

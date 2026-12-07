@@ -2,11 +2,12 @@ import { useMemo, useState } from 'react'
 import { CalendarDays, Check, Copy, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
 import type { Difficulty, PageKey, PlantPreset } from '../domain/types'
 import { PresetEditor } from './PresetEditor'
-import { useApp, useDerived } from '../store/AppStore'
+import { leadOf, useApp } from '../store/AppStore'
 import { PlantArt } from '../components/viz/PlantArt'
 import { Confirm, Drawer, PageHeader, Segmented, Slider, SourceTag, Tip } from '../components/ui/primitives'
 import { useToast } from '../components/ui/Toast'
-import { addDays, calcDLI, fmtDate, lightsEndTime, parseISODate, toISODate, ZONES } from '../lib/horticulture'
+import { addDays, calcDLI, fmtDate, lightsEndTime, parseISODate, toISODate } from '../lib/horticulture'
+import { cycleAt, sortZoneIds } from '../lib/layout'
 import { fmt } from '../lib/metrics'
 import { METRIC_META } from '../services/sensors'
 import { useT } from '../i18n'
@@ -77,7 +78,8 @@ export default function Library({ go }: { go: (p: PageKey) => void }) {
     (q === '' || `${p.commonName} ${t(p.commonName)} ${p.scientificName} ${p.method} ${t(p.method)}`.toLowerCase().includes(q.toLowerCase())),
   ), [q, level, presets, t])
 
-  const active = presets.find((p) => p.id === state.cycle.presetId)!
+  const leadCycle = leadOf(state)
+  const active = presets.find((p) => p.id === leadCycle.presetId)!
   const rest = list.filter((p) => p.id !== active.id)
   const showActive = list.some((p) => p.id === active.id)
 
@@ -129,6 +131,7 @@ export default function Library({ go }: { go: (p: PageKey) => void }) {
             <div className="flex flex-1 flex-col px-4 pb-3 pt-4">
               <div className="flex items-start justify-between gap-2">
                 <h3 className="display min-w-0 text-[22px] leading-tight">{t(p.commonName)}</h3>
+                {state.cycles.some((c) => c.presetId === p.id) && <span className="mt-1 inline-flex shrink-0 items-center gap-1 rounded-[3px] bg-lime px-1.5 py-0.5 text-[10.5px] font-semibold text-forest"><Check className="size-3" />{t('Growing now')}</span>}
                 {p.custom && <span className="mt-1 shrink-0 rounded-[3px] border border-amber-ink/40 px-1.5 py-0.5 text-[10.5px] font-semibold text-amber-ink">{t('Custom')}</span>}
               </div>
               <p className="display mb-2 truncate text-[13.5px] italic text-ink-3">{p.scientificName}</p>
@@ -163,15 +166,18 @@ export default function Library({ go }: { go: (p: PageKey) => void }) {
 // ---------------------------------------------------------------------------
 
 function PresetPanel({ p, onClose, onActivated, onEdit, onDeleted }: { p: PlantPreset; onClose: () => void; onActivated: () => void; onEdit: (p: PlantPreset) => void; onDeleted: () => void }) {
-  const { state, preset: current, dispatch } = useApp()
-  const { progress } = useDerived()
+  const { state, cycle: leadCycle, preset: leadPreset, presetOf, zones: allZones, dispatch, plant } = useApp()
   const toast = useToast()
-  const isCurrent = current.id === p.id
+  const mine = state.cycles.find((c) => c.presetId === p.id)
+  const isCurrent = !!mine
   const { t } = useT()
 
+  // Start from this crop's own tiers, else the first rack with nothing planted.
+  const freeRack = state.layout.find((r) => allZones.every((z) => z.rack !== r.id || !cycleAt(state.cycles, z.id)))
   const [plantingDate, setPlantingDate] = useState(toISODate(new Date()))
-  const [zones, setZones] = useState<string[]>(isCurrent ? state.cycle.zoneIds : ['A1', 'A2', 'A3', 'A4'])
-  const [plants, setPlants] = useState(isCurrent ? state.cycle.plantCount : 240)
+  const [zones, setZones] = useState<string[]>(mine ? mine.zoneIds : freeRack ? allZones.filter((z) => z.rack === freeRack.id).map((z) => z.id) : [])
+  const [plants, setPlants] = useState(mine ? mine.plantCount : 240)
+  const [leadPick, setLeadPick] = useState(mine ? mine.id === leadCycle.id : false)
   const [ppfd, setPpfd] = useState(p.light.vegetative.ppfd)
   const [hours, setHours] = useState(p.light.vegetative.photoperiod)
   const [start, setStart] = useState(state.lighting.startTime)
@@ -181,7 +187,13 @@ function PresetPanel({ p, onClose, onActivated, onEdit, onDeleted }: { p: PlantP
   const [busy, setBusy] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
 
-  const capacity = ZONES.filter((z) => zones.includes(z.id)).reduce((s, z) => s + z.capacity, 0)
+  const capacity = allZones.filter((z) => zones.includes(z.id)).reduce((s, z) => s + z.capacity, 0)
+  // Crops whose tiers this selection takes over.
+  const replaced = state.cycles.filter((c) => c.zoneIds.some((z) => zones.includes(z)))
+  const takesAllOf = (c: { zoneIds: string[] }) => c.zoneIds.every((z) => zones.includes(z))
+  // The new crop must lead when the leading crop loses all its tiers.
+  const mustLead = takesAllOf(leadCycle)
+  const lead = mustLead || leadPick
   const dli = calcDLI(ppfd, hours)
   const dliOk = dli >= p.dli.min && dli <= p.dli.max
   const totalDays = p.phases.reduce((s, x) => s + x.days, 0)
@@ -193,19 +205,31 @@ function PresetPanel({ p, onClose, onActivated, onEdit, onDeleted }: { p: PlantP
   if (plants < 1) errors.push(t('Enter how many plants you are cultivating.'))
   if (plants > capacity && zones.length) errors.push(t('{n} plants exceed the {c} sites in the selected zones.', { n: plants, c: capacity }))
 
-  const activate = () => {
+  const activate = async () => {
     setBusy(true)
-    // Simulate the round trip to the controller so the UI shows a real pending state.
-    setTimeout(() => {
-      dispatch({ type: 'activate', input: { presetId: p.id, plantingDate, plantCount: plants, zoneIds: zones, ppfd, photoperiod: hours, startTime: start, intervalMin: interval, durationSec: duration } })
+    try {
+      await plant({ presetId: p.id, plantingDate, plantCount: plants, zoneIds: zones, ppfd, photoperiod: hours, startTime: start, intervalMin: interval, durationSec: duration, lead })
+    } catch (e) {
+      setBusy(false)
+      toast({ tone: 'error', title: t('Could not plant {name}', { name: t(p.commonName) }), body: t((e as Error).message) })
+      return
+    }
+    {
       setBusy(false)
       setConfirm(false)
-      toast({ tone: 'success', title: t('{name} preset activated', { name: p.commonName }), body: t('Targets, lighting ({ppfd} µmol/m²/s for {h} h) and irrigation are now set for {n} zones.', { ppfd, h: hours, n: zones.length }) })
+      toast(lead
+        ? { tone: 'success', title: t('{name} preset activated', { name: t(p.commonName) }), body: t('Targets, lighting ({ppfd} µmol/m²/s for {h} h) and irrigation are now set for {n} zones.', { ppfd, h: hours, n: zones.length }) }
+        : { tone: 'success', title: t('{name} planted', { name: t(p.commonName) }), body: t('{n} plants in {zones}. Room climate still follows {lead}.', { n: plants, zones: sortZoneIds(state.layout, zones).join(', '), lead: t(leadPreset.commonName) }) })
       onActivated()
-    }, 900)
+    }
   }
 
-  const toggleZone = (id: string) => setZones((z) => (z.includes(id) ? z.filter((x) => x !== id) : [...z, id].sort()))
+  const toggleZone = (id: string) => setZones((z) => (z.includes(id) ? z.filter((x) => x !== id) : sortZoneIds(state.layout, [...z, id])))
+  const toggleRack = (rack: string) => {
+    const ids = allZones.filter((z) => z.rack === rack).map((z) => z.id)
+    const all = ids.every((id) => zones.includes(id))
+    setZones((z) => (all ? z.filter((x) => !ids.includes(x)) : sortZoneIds(state.layout, [...new Set([...z, ...ids])])))
+  }
 
   return (
     <Drawer onClose={onClose} labelledBy="preset-title">
@@ -215,7 +239,7 @@ function PresetPanel({ p, onClose, onActivated, onEdit, onDeleted }: { p: PlantP
           {p.custom ? (
             <>
               <button className="btn btn-ghost h-8 px-3" onClick={() => onEdit(p)}><Pencil className="size-3.5" /> {t('Edit')}</button>
-              <button className="btn btn-danger h-8 px-3" onClick={() => setConfirmDelete(true)} disabled={isCurrent} title={isCurrent ? t('This plant is growing now. Activate another preset first.') : undefined}><Trash2 className="size-3.5" /> {t('Delete')}</button>
+              <button className="btn btn-danger h-8 px-3" onClick={() => setConfirmDelete(true)} disabled={isCurrent} title={isCurrent ? t('This plant is growing now. End its cycle first.') : undefined}><Trash2 className="size-3.5" /> {t('Delete')}</button>
             </>
           ) : (
             <button className="btn btn-ghost h-8 px-3" onClick={() => onEdit(p)}><Copy className="size-3.5" /> {t('Duplicate as custom')}</button>
@@ -306,25 +330,54 @@ function PresetPanel({ p, onClose, onActivated, onEdit, onDeleted }: { p: PlantP
             <legend className="mb-2 flex w-full items-baseline justify-between text-[13px] font-medium text-ink-2">
               {t('Growing zones')} <span className="num text-[12px] font-normal text-ink-3">{t('{n} selected, {c} plant sites', { n: zones.length, c: capacity })}</span>
             </legend>
-            <div className="grid grid-cols-3 gap-2">
-              {(['A', 'B', 'C'] as const).map((rack) => (
-                <div key={rack} className="space-y-1.5">
-                  {[4, 3, 2, 1].map((lvl) => {
-                    const id = `${rack}${lvl}`
-                    const on = zones.includes(id)
-                    return (
-                      <button type="button" key={id} onClick={() => toggleZone(id)} aria-pressed={on}
-                        className={`flex h-9 w-full items-center justify-between rounded-[4px] border px-3 text-[12.5px] font-medium transition-colors ${on ? 'border-forest bg-forest text-lime' : 'border-line-2 bg-white text-ink-2 hover:border-botanical'}`}>
-                        {id}{on && <Check className="size-3.5" />}
-                      </button>
-                    )
-                  })}
-                  <p className="text-center text-[11px] text-ink-3">{t('Rack {rack}', { rack })}</p>
-                </div>
-              ))}
+            <p className="mb-2 text-[11.5px] text-ink-3">{t('Pick whole racks or single tiers. Other crops can keep growing on the tiers you leave out.')}</p>
+            <div className="overflow-x-auto pb-1">
+              <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${state.layout.length}, minmax(84px, 1fr))` }}>
+                {state.layout.map((rack) => {
+                  const ids = allZones.filter((z) => z.rack === rack.id).map((z) => z.id)
+                  const whole = ids.every((id) => zones.includes(id))
+                  return (
+                    <div key={rack.id} className="space-y-1.5">
+                      {[...ids].reverse().map((id) => {
+                        const on = zones.includes(id)
+                        const other = cycleAt(state.cycles, id)
+                        const otherName = other && other.presetId !== p.id ? t(presetOf(other).commonName) : null
+                        return (
+                          <button type="button" key={id} onClick={() => toggleZone(id)} aria-pressed={on}
+                            title={otherName ? t('{crop} grows here now', { crop: otherName }) : undefined}
+                            className={`flex h-9 w-full items-center justify-between gap-1 rounded-[4px] border px-2.5 text-[12.5px] font-medium transition-colors ${on ? 'border-forest bg-forest text-lime' : otherName ? 'border-line-2 bg-[#f1efe4] text-ink-3 hover:border-botanical' : 'border-line-2 bg-white text-ink-2 hover:border-botanical'}`}>
+                            <span>{id}</span>
+                            {on ? <Check className="size-3.5 shrink-0" /> : otherName && <span className="truncate text-[10.5px] font-normal">{otherName}</span>}
+                          </button>
+                        )
+                      })}
+                      <button type="button" onClick={() => toggleRack(rack.id)} aria-pressed={whole}
+                        className="w-full text-center text-[11px] text-ink-3 hover:text-botanical hover:underline">{t('Rack {rack}', { rack: rack.id })} · {t(whole ? 'clear' : 'whole rack')}</button>
+                    </div>
+                  )
+                })}
+              </div>
             </div>
+            {replaced.length > 0 && (
+              <p className="mt-2 rounded-[4px] border border-warn/40 bg-[#fbf1df] px-3 py-2 text-[12px] text-ink-2">
+                {t('Takes over tiers from: {list}.', { list: replaced.map((c) => `${t(presetOf(c).commonName)} (${c.zoneIds.filter((z) => zones.includes(z)).join(', ')}${takesAllOf(c) ? ', ' + t('cycle ends') : ''})`).join('; ') })}
+              </p>
+            )}
           </fieldset>
 
+          <div className="rounded-[4px] border border-line bg-ivory p-4">
+            <label className="flex items-start gap-3">
+              <input type="checkbox" className="mt-0.5 size-4 accent-[#1f4d3d]" checked={lead} disabled={mustLead} onChange={(e) => setLeadPick(e.target.checked)} />
+              <span>
+                <span className="block text-[13px] font-medium text-ink">{t('Room climate follows this crop')}</span>
+                <span className="block text-[12px] text-ink-3">{mustLead
+                  ? t('Required: {lead} loses all its tiers.', { lead: t(leadPreset.commonName) })
+                  : t('The room has one air volume, one lighting schedule and one nutrient line. Leave this off to keep them on {lead}.', { lead: t(leadPreset.commonName) })}</span>
+              </span>
+            </label>
+          </div>
+
+          {lead && <>
           <div className="space-y-5">
             <Slider label={t('Lighting intensity')} help={METRIC_META.ppfd.help} unit="µmol/m²/s" value={ppfd} min={100} max={600} step={5} onChange={setPpfd}
               marks={[{ at: p.ppfd.min, label: `${p.ppfd.min}` }, { at: p.ppfd.max, label: `${p.ppfd.max}` }]} />
@@ -348,6 +401,7 @@ function PresetPanel({ p, onClose, onActivated, onEdit, onDeleted }: { p: PlantP
             <Slider label={t('Irrigation every')} unit="min" value={interval} min={15} max={360} step={15} onChange={setIntervalMin} />
             <Slider label={t('Irrigation duration')} unit="min" value={duration / 60} display={fmt(duration / 60, 1)} min={1} max={30} step={0.5} onChange={(v) => setDuration(Math.round(v * 60))} />
           </div>
+          </>}
 
           <div className="rounded-[4px] border border-line bg-ivory p-4 text-[12.5px]">
             <div className="flex justify-between"><span className="text-ink-3">{t('Estimated first harvest')}</span><span className="num font-semibold">{fmtDate(harvestStart)}</span></div>
@@ -362,7 +416,7 @@ function PresetPanel({ p, onClose, onActivated, onEdit, onDeleted }: { p: PlantP
 
           <div className="sticky bottom-0 -mx-6 -mb-6 border-t border-line bg-paper/95 px-6 py-4 backdrop-blur">
             <button type="submit" className="btn btn-primary h-12 w-full justify-center text-[14px]" disabled={errors.length > 0}>
-              {t('Activate Growing Preset')}
+              {t(lead ? 'Activate Growing Preset' : 'Plant on selected tiers')}
             </button>
           </div>
         </form>
@@ -370,11 +424,15 @@ function PresetPanel({ p, onClose, onActivated, onEdit, onDeleted }: { p: PlantP
 
       {confirm && (
         <Confirm
-          title={t('Activate {name}?', { name: p.commonName })}
+          title={t(lead ? 'Activate {name}?' : 'Plant {name}?', { name: t(p.commonName) })}
           body={<>
-            {t('This ends the current {cur} cycle at day {d} and starts {n} {name} plants in {zones}. Climate targets, the lighting schedule and irrigation will switch to the new settings. Growth observations from the current cycle are cleared.', { cur: t(current.commonName).toLowerCase(), d: progress.dap, n: plants, name: t(p.commonName).toLowerCase(), zones: zones.join(', ') })}
+            {t('{n} {name} plants start in {zones} on {date}.', { n: plants, name: t(p.commonName).toLowerCase(), zones: sortZoneIds(state.layout, zones).join(', '), date: fmtDate(parseISODate(plantingDate)) })}{' '}
+            {replaced.map((c) => takesAllOf(c)
+              ? t('The {cur} cycle on {z} ends.', { cur: t(presetOf(c).commonName).toLowerCase(), z: c.zoneIds.join(', ') })
+              : t('{cur} gives up {z} and keeps growing on its other tiers.', { cur: t(presetOf(c).commonName), z: c.zoneIds.filter((z) => zones.includes(z)).join(', ') })).join(' ')}{' '}
+            {t(lead ? 'Climate targets, the lighting schedule and irrigation switch to this crop.' : 'Climate targets, lighting and irrigation stay on {lead}.', { lead: t(leadPreset.commonName) })}
           </>}
-          confirmLabel={t(busy ? 'Activating' : 'Activate preset')}
+          confirmLabel={t(busy ? 'Activating' : lead ? 'Activate preset' : 'Plant')}
           busy={busy}
           onCancel={() => !busy && setConfirm(false)}
           onConfirm={activate}

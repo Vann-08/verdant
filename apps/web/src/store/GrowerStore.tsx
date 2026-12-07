@@ -32,7 +32,7 @@ const EMPTY: GrowerData = { places: [], cycles: [], care: [], health: [], harves
 /** Grower records for the current workspace. Mounted inside AppProvider, keyed by workspace. */
 export function GrowerProvider({ workspaceId, children }: { workspaceId: string; children: ReactNode }) {
   const { identity } = useSession()
-  const { state } = useApp()
+  const { state, roomVersion, refreshRoom } = useApp()
   const repo = identity!.grower
   const [data, setData] = useState<GrowerData>(EMPTY)
   const [status, setStatus] = useState<GrowerCtx['status']>('loading')
@@ -45,7 +45,8 @@ export function GrowerProvider({ workspaceId, children }: { workspaceId: string;
       .then((d) => { if (live) { setData(d); setStatus('ready'); setError(null) } })
       .catch((e: Error) => { if (live) { setError(e.message); setStatus('error') } })
     return () => { live = false }
-  }, [repo, workspaceId, tick])
+    // roomVersion: the dashboard changed the crops on the racks.
+  }, [repo, workspaceId, tick, roomVersion])
 
   const custom = state.customPresets
   const presetOf = useCallback((c: GardenCycle) => PRESET_MAP[c.presetId] ?? custom.find((p) => p.id === c.presetId) ?? null, [custom])
@@ -56,15 +57,21 @@ export function GrowerProvider({ workspaceId, children }: { workspaceId: string;
     return {
       status, error, data, presetOf,
       reload: () => { setStatus('loading'); setTick((n) => n + 1) },
-      placeOf: (c) => data.places.find((p) => p.zoneId === c.zoneId),
+      placeOf: (c) => {
+        const p = data.places.find((x) => x.zoneId === c.zoneId)
+        // A crop on several rack tiers names them all.
+        return p && c.tiers && c.tiers.length > 1 ? { ...p, zoneName: c.tiers.join(', ') } : p
+      },
       createCycle: async (input) => {
         const c = await repo.createCycle(workspaceId, input)
         patch((d) => ({ ...d, cycles: [...d.cycles, c] }))
+        await refreshRoom().catch(() => {})
         return c
       },
       endCycle: async (c, s, on) => {
         const x = await repo.endCycle(workspaceId, c, s, on)
         patch((d) => ({ ...d, cycles: swap(d.cycles, x) }))
+        await refreshRoom().catch(() => {})
       },
       completeReminder: async (c, key, due) => {
         const r = await repo.completeReminder(workspaceId, c, key, due)
@@ -85,6 +92,7 @@ export function GrowerProvider({ workspaceId, children }: { workspaceId: string;
       addHealth: async (c, e) => {
         const h = await repo.addHealth(workspaceId, c, e)
         patch((d) => ({ ...d, health: [...d.health, h] }))
+        await refreshRoom().catch(() => {})
       },
       removeHealth: async (e) => {
         await repo.removeHealth(workspaceId, e)
@@ -99,7 +107,7 @@ export function GrowerProvider({ workspaceId, children }: { workspaceId: string;
         patch((d) => ({ ...d, harvests: d.harvests.filter((x) => x.id !== h.id) }))
       },
     }
-  }, [status, error, data, presetOf, repo, workspaceId])
+  }, [status, error, data, presetOf, repo, workspaceId, refreshRoom])
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

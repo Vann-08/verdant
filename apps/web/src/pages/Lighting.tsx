@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Lightbulb, LightbulbOff, Sparkles } from 'lucide-react'
 import type { LightingProfileKey } from '../domain/types'
 import { useApp, useDerived } from '../store/AppStore'
+import { areaOf, plantedZones } from '../lib/layout'
 import { useHistory } from '../store/useHistory'
 import { Confirm, PageHeader, Segmented, Slider, SourceTag, StatusMark, Switch, Tip } from '../components/ui/primitives'
 import { LightDial } from '../components/viz/LightDial'
@@ -9,7 +10,7 @@ import { ScheduleBar } from '../components/viz/ScheduleBar'
 import { HistoryChart } from '../components/viz/HistoryChart'
 import { useToast } from '../components/ui/Toast'
 import { METRIC_META, accumulatedDLI } from '../services/sensors'
-import { calcDLI, lightingEnergy, lightsEndTime, litArea, parseHM, rangeStatus, suggestedProfile } from '../lib/horticulture'
+import { calcDLI, lightingEnergy, lightsEndTime, parseHM, rangeStatus, suggestedProfile } from '../lib/horticulture'
 import { fmt, isLitNow } from '../lib/metrics'
 import { useT } from '../i18n'
 import { useSession } from '../app/SessionProvider'
@@ -23,7 +24,7 @@ const PROFILE_LABEL: Record<LightingProfileKey, string> = { seedling: 'Seedling'
  * `full`: both, for a grower's own garden.
  */
 export default function Lighting({ mode = 'full' }: { mode?: PageMode }) {
-  const { state, preset, live, dispatch } = useApp()
+  const { state, preset, live, dispatch, zones } = useApp()
   const { holds } = useSession()
   const canSwitch = mode !== 'configure' && holds('lighting.control')
   const canSet = mode !== 'control' && holds('lighting.configure')
@@ -33,7 +34,8 @@ export default function Lighting({ mode = 'full' }: { mode?: PageMode }) {
   const { t } = useT()
   const [confirmOff, setConfirmOff] = useState(false)
   const hist = useHistory('ppfd', '24h')
-  const area = litArea(state.cycle)
+  const planted = plantedZones(state.cycles)
+  const area = areaOf(zones, planted)
   const energy = lightingEnergy(l, area)
   const lit = isLitNow(l)
   const now = new Date()
@@ -218,7 +220,7 @@ export default function Lighting({ mode = 'full' }: { mode?: PageMode }) {
       {confirmOff && (
         <Confirm
           title={t('Turn the grow lights off?')}
-          body={t('All fixtures in {n} active zones switch off until you turn them back on. At this point the plants have received {got} of their {dli} mol/m²/day.', { n: state.cycle.zoneIds.length, got: fmt(calcDLI(l.ppfd, Math.min(l.photoperiod, Math.max(0, ((h - start) % 24 + 24) % 24))), 1), dli: fmt(dli, 1) })}
+          body={t('All fixtures in {n} active zones switch off until you turn them back on. At this point the plants have received {got} of their {dli} mol/m²/day.', { n: planted.length, got: fmt(calcDLI(l.ppfd, Math.min(l.photoperiod, Math.max(0, ((h - start) % 24 + 24) % 24))), 1), dli: fmt(dli, 1) })}
           confirmLabel={t('Turn lights off')} tone="danger"
           onCancel={() => setConfirmOff(false)}
           onConfirm={() => { dispatch({ type: 'lighting', patch: { on: false } }); dispatch({ type: 'notice', notice: { tone: 'warn', title: 'Grow lights switched off', body: 'Manual override from Lighting Control.' } }); setConfirmOff(false); toast({ tone: 'warn', title: t('Grow lights off'), body: t('Turn them back on to resume the schedule.') }) }}

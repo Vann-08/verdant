@@ -346,3 +346,69 @@ select t.refused($$
   select id, '00000000-0000-0000-0000-00000000000b' from workspaces where kind = 'personal' and created_by = '00000000-0000-0000-0000-00000000000a'
 $$, 'Members cannot be inserted into a personal workspace');
 reset role;
+
+-- 14. Rack layout: members read it, facility managers change it, bad shapes are refused.
+set role authenticated;
+select t.as_user('00000000-0000-0000-0000-00000000000a');
+insert into room_layouts (workspace_id, racks)
+  select org, '[{"id":"A","tiers":5,"sites":60,"areaM2":2.4},{"id":"B","tiers":3,"sites":72,"areaM2":2.4}]' from ctx;
+select t.ok((select jsonb_array_length(racks) from room_layouts where workspace_id = (select org from ctx)) = 2, 'The owner saves a two-rack layout');
+select t.ok((select updated_by from room_layouts where workspace_id = (select org from ctx)) = '00000000-0000-0000-0000-00000000000a', 'The layout records who changed it');
+select t.refused($$ update room_layouts set racks = '[{"id":"A","tiers":0,"sites":60,"areaM2":2.4}]' where workspace_id = (select org from ctx) $$, 'A rack with zero tiers is refused');
+select t.refused($$ update room_layouts set racks = '[{"id":"A","tiers":2,"sites":60,"areaM2":2.4},{"id":"a","tiers":2,"sites":60,"areaM2":2.4}]' where workspace_id = (select org from ctx) $$, 'Duplicate rack ids are refused');
+select t.refused($$ update room_layouts set racks = '[]' where workspace_id = (select org from ctx) $$, 'An empty layout is refused');
+select t.ok(exists (select 1 from audit_log where entity = 'room_layouts'), 'Layout changes are audited');
+
+select t.as_user('00000000-0000-0000-0000-00000000000b');
+select t.ok((select count(*) from room_layouts where workspace_id = (select org from ctx)) = 1, 'An operator in the organization reads the layout');
+with u as (update room_layouts set racks = '[{"id":"Z","tiers":1,"sites":1,"areaM2":1}]' where workspace_id = (select org from ctx) returning 1)
+select t.ok((select count(*) from u) = 0, 'An operator cannot change the layout');
+
+select t.as_user('00000000-0000-0000-0000-00000000000c');
+select t.ok((select count(*) from room_layouts where workspace_id = (select org from ctx)) = 0, 'Non-members cannot read the layout');
+reset role;
+
+-- 15. Rack tiers are zones; crops cover tiers; one crop leads the room.
+set role authenticated;
+select t.as_user('00000000-0000-0000-0000-00000000000a');
+create temp table room1 as select r.id, r.facility_id from growing_rooms r join facilities f on f.id = r.facility_id
+  where f.name = 'Bekasi Plant' and r.name = 'Room 1';
+grant select on room1 to authenticated;
+update room_layouts set room_id = (select id from room1), facility_id = (select facility_id from room1) where workspace_id = (select org from ctx);
+select t.ok((select count(*) from growing_zones where room_id = (select id from room1) and rack_tier is not null) = 8, 'Every tier of the layout is a zone in its room (A1-A5, B1-B3)');
+
+select plant_on_tiers((select org from ctx), 't-lettuce', 'Lettuce', 300, current_date - 10, array['A1','A2','A3','A4','A5'], false);
+select t.ok((select tiers from growing_cycles where preset_id = 't-lettuce' and room_id = (select id from room1)) = array['A1','A2','A3','A4','A5'], 'Lettuce covers rack A');
+select t.ok((select c.preset_id from room_layouts l join growing_cycles c on c.id = l.lead_cycle_id where l.workspace_id = (select org from ctx)) = 't-lettuce', 'The first crop leads the room');
+
+-- Budi, operator of Room 1, plants basil on two lettuce tiers and B1.
+select t.as_user('00000000-0000-0000-0000-00000000000b');
+select plant_on_tiers((select org from ctx), 't-basil', 'Basil', 90, current_date, array['A4','A5','B1'], false);
+select t.ok((select tiers from growing_cycles where preset_id = 't-lettuce' and status = 'active') = array['A1','A2','A3'], 'Lettuce gives up A4 and A5');
+select t.ok((select plant_count from growing_cycles where preset_id = 't-lettuce' and status = 'active') = 180, 'Lettuce keeps its plants in proportion');
+select t.ok((select c.preset_id from room_layouts l join growing_cycles c on c.id = l.lead_cycle_id where l.workspace_id = (select org from ctx)) = 't-lettuce', 'Lettuce still leads');
+
+-- A Grower-page cycle on a tier zone covers that tier and cannot double up.
+select t.refused($$ insert into growing_cycles (workspace_id, facility_id, room_id, zone_id, preset_id, preset_name, plant_count, planting_date)
+  select workspace_id, facility_id, room_id, id, 't-mint', 'Mint', 10, current_date from growing_zones where room_id = (select id from room1) and rack_tier = 'B1' $$, 'A tier with an active crop cannot take a second one');
+insert into growing_cycles (workspace_id, facility_id, room_id, zone_id, preset_id, preset_name, plant_count, planting_date)
+  select workspace_id, facility_id, room_id, id, 't-mint', 'Mint', 10, current_date from growing_zones where room_id = (select id from room1) and rack_tier = 'B2';
+select t.ok((select tiers from growing_cycles where preset_id = 't-mint') = array['B2'], 'A cycle planted on zone B2 covers tier B2');
+
+-- Planting over every lettuce tier ends it and the lead passes on.
+select plant_on_tiers((select org from ctx), 't-kale', 'Kale', 60, current_date, array['A1','A2','A3'], false);
+select t.ok((select status from growing_cycles where preset_id = 't-lettuce') = 'ended', 'Lettuce ends when it loses every tier');
+select t.ok((select c.preset_id from room_layouts l join growing_cycles c on c.id = l.lead_cycle_id where l.workspace_id = (select org from ctx)) <> 't-lettuce', 'The lead passes to another active crop');
+select set_lead_cycle((select org from ctx), (select id from growing_cycles where preset_id = 't-kale'));
+select t.ok((select c.preset_id from room_layouts l join growing_cycles c on c.id = l.lead_cycle_id where l.workspace_id = (select org from ctx)) = 't-kale', 'An operator can choose the leading crop');
+select t.refused($$ select plant_on_tiers((select org from ctx), 't-kale', 'Kale', 5, current_date, array['Z9'], false) $$, 'Tiers outside the layout are refused');
+
+select t.as_user('00000000-0000-0000-0000-00000000000c');
+select t.refused($$ select plant_on_tiers((select org from ctx), 't-kale', 'Kale', 5, current_date, array['B3'], false) $$, 'Non-members cannot plant on the racks');
+
+-- Shrinking rack B removes its empty top tier zone, keeps used ones.
+select t.as_user('00000000-0000-0000-0000-00000000000a');
+update room_layouts set racks = '[{"id":"A","tiers":5,"sites":60,"areaM2":2.4},{"id":"B","tiers":2,"sites":72,"areaM2":2.4}]' where workspace_id = (select org from ctx);
+select t.ok(not exists (select 1 from growing_zones where room_id = (select id from room1) and rack_tier = 'B3'), 'An empty tier zone goes when its tier leaves the layout');
+select t.ok(exists (select 1 from growing_zones where room_id = (select id from room1) and rack_tier = 'A1'), 'Tier zones with crop history stay');
+reset role;
