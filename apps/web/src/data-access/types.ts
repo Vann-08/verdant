@@ -1,6 +1,7 @@
 import type { BuiltInRole, PermissionGrant } from '@verdant/domain/permissions'
 import type { Person, Scope, Structure } from '../domain/org'
 import type { Calibration, Device, DeviceLimits, EngineeringData, NewDevice, Rule, RuleInput } from '../domain/engineering'
+import type { RackDef } from '../domain/types'
 import type { CareRecord, CycleStatus, GardenCycle, GrowerData, HarvestRecord, HealthEntry, NewCycle, NewHarvest, NewHealthEntry } from '../domain/grower'
 
 /**
@@ -47,6 +48,20 @@ export interface IdentityRepo {
   readonly org: OrgRepo
   /** Devices, calibrations and automation rules (Phase 5). */
   readonly eng: EngineeringRepo
+  /** The growing room's rack layout, shared by everyone in the workspace. */
+  readonly layout: LayoutRepo
+}
+
+/**
+ * Rack layout of the dashboard's growing room. Cloud mode keeps one layout
+ * per workspace on the server (table room_layouts); local mode keeps it with
+ * the rest of the app state in this browser, so load() returns null there.
+ */
+export interface LayoutRepo {
+  /** Saved layout, or null when the workspace has none yet. */
+  load(workspaceId: string): Promise<RackDef[] | null>
+  /** Throws a readable message when refused. */
+  save(workspaceId: string, racks: RackDef[]): Promise<void>
 }
 
 /** Devices, calibrations and automation rules (Phase 5). Nothing here reaches hardware. */

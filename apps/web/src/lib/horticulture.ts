@@ -1,4 +1,4 @@
-import type { GrowingCycle, LightingConfig, PhaseSpec, PlantPreset, Range, Zone } from '../domain/types'
+import type { GrowingCycle, LightingConfig, PhaseSpec, PlantPreset, Range } from '../domain/types'
 import { locale } from '../i18n'
 
 /** DLI (mol·m⁻²·d⁻¹) = PPFD (µmol·m⁻²·s⁻¹) × hours × 3600 s/h ÷ 1,000,000 µmol/mol */
@@ -99,14 +99,6 @@ export function isInPhotoperiod(l: LightingConfig, hour: number) {
   const start = parseHM(l.startTime)
   const end = start + l.photoperiod
   return end <= 24 ? hour >= start && hour < end : hour >= start || hour < end - 24
-}
-
-export const ZONES: Zone[] = (['A', 'B', 'C'] as const).flatMap((rack) =>
-  [1, 2, 3, 4].map((level) => ({ id: `${rack}${level}`, rack, level, capacity: 72, areaM2: 2.4 })),
-)
-
-export function litArea(cycle: GrowingCycle) {
-  return ZONES.filter((z) => cycle.zoneIds.includes(z.id)).reduce((s, z) => s + z.areaM2, 0)
 }
 
 /** Electrical load of the fixtures over the lit area (W) and daily energy (kWh). */

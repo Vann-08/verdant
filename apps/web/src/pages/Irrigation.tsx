@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Droplets } from 'lucide-react'
 import { useApp } from '../store/AppStore'
+import { plantedZones, sortZoneIds } from '../lib/layout'
 import { useDaily } from '../store/useHistory'
 import { Confirm, PageHeader, Segmented, Slider, SourceTag, StatusMark, Tip } from '../components/ui/primitives'
 import { DailyBars, CHART } from '../components/viz/HistoryChart'
@@ -18,6 +19,7 @@ const DEMO_SECONDS = 8 // manual runs are shortened so the demo completes quickl
 /** `control` (operator): run the pump and watch it. `configure` (engineer): set the pulse schedule. `full`: both. */
 export default function Irrigation({ mode = 'full' }: { mode?: PageMode }) {
   const { state, preset, live, dispatch } = useApp()
+  const planted = sortZoneIds(state.layout, plantedZones(state.cycles))
   const { holds } = useSession()
   const canRun = mode !== 'configure' && holds('irrigation.control')
   const canSet = mode !== 'control' && holds('irrigation.configure')
@@ -34,10 +36,10 @@ export default function Irrigation({ mode = 'full' }: { mode?: PageMode }) {
     if (manual && tick >= manual.endsAt) {
       setManual(null)
       dispatch({ type: 'irrigation/run' })
-      dispatch({ type: 'notice', notice: { tone: 'info', title: 'Manual irrigation complete', body: '{l} L delivered to {z} zones.', vars: { l: Math.round(irr.flowLpm * state.cycle.zoneIds.length * (irr.durationSec / 60)), z: state.cycle.zoneIds.length } } })
-      toast({ tone: 'success', title: t('Irrigation complete'), body: t('All {n} active zones received water.', { n: state.cycle.zoneIds.length }) })
+      dispatch({ type: 'notice', notice: { tone: 'info', title: 'Manual irrigation complete', body: '{l} L delivered to {z} zones.', vars: { l: Math.round(irr.flowLpm * planted.length * (irr.durationSec / 60)), z: planted.length } } })
+      toast({ tone: 'success', title: t('Irrigation complete'), body: t('All {n} active zones received water.', { n: planted.length }) })
     }
-  }, [tick, manual, dispatch, toast, irr, state.cycle.zoneIds.length, t])
+  }, [tick, manual, dispatch, toast, irr, planted.length, t])
 
   const now = new Date(tick)
   const minOfDay = now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60
@@ -47,7 +49,7 @@ export default function Irrigation({ mode = 'full' }: { mode?: PageMode }) {
   const minsToNext = nextStart - minOfDay
   const runsPerDay = Math.floor(1440 / irr.intervalMin)
   const pumpMinutes = (runsPerDay * irr.durationSec) / 60
-  const litersPerRun = irr.flowLpm * state.cycle.zoneIds.length * (irr.durationSec / 60)
+  const litersPerRun = irr.flowLpm * planted.length * (irr.durationSec / 60)
   const tank = live.snapshot?.tankLevel.value ?? 0
   const s = live.snapshot
   const manualPct = manual ? 1 - (manual.endsAt - tick) / (DEMO_SECONDS * 1000) : 0
@@ -75,7 +77,7 @@ export default function Irrigation({ mode = 'full' }: { mode?: PageMode }) {
               {running ? t('Flowing') : irr.mode === 'auto' ? t('Next pulse in {m} min', { m: Math.floor(minsToNext) }) : t('Manual mode')}
             </span>
           </div>
-          <Process running={running} tankPct={tank} zones={state.cycle.zoneIds} waterTemp={s?.waterTemp.value} />
+          <Process running={running} tankPct={tank} zones={planted} waterTemp={s?.waterTemp.value} />
           <dl className="grid grid-cols-2 border-t border-white/8 sm:grid-cols-4">
             {[
               ['Mode', t(irr.mode === 'auto' ? 'Automatic' : 'Manual only')],
@@ -163,7 +165,7 @@ export default function Irrigation({ mode = 'full' }: { mode?: PageMode }) {
       {confirm && (
         <Confirm
           title={t('Start irrigation now?')}
-          body={t('The pump will run for {m} min across {z} zones, about {l} L. Substrate is at {s} % against a {a}–{b} % target.', { m: fmt(irr.durationSec / 60, 1), z: state.cycle.zoneIds.length, l: fmt(litersPerRun, 0), s: s ? fmt(s.substrateMoisture.value, 0) : '—', a: state.targets.substrateMoisture.min, b: state.targets.substrateMoisture.max })}
+          body={t('The pump will run for {m} min across {z} zones, about {l} L. Substrate is at {s} % against a {a}–{b} % target.', { m: fmt(irr.durationSec / 60, 1), z: planted.length, l: fmt(litersPerRun, 0), s: s ? fmt(s.substrateMoisture.value, 0) : '—', a: state.targets.substrateMoisture.min, b: state.targets.substrateMoisture.max })}
           confirmLabel={t('Start irrigation')}
           onCancel={() => setConfirm(false)}
           onConfirm={() => { setConfirm(false); setManual({ endsAt: Date.now() + DEMO_SECONDS * 1000 }); toast({ tone: 'info', title: t('Irrigation started'), body: t('Pump running. You can stay on this page to watch the flow.') }) }}

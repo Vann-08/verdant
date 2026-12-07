@@ -1,4 +1,5 @@
 import {
+  LayoutGrid,
   Activity, BarChart3, Boxes, Building2, CalendarClock, CalendarDays, ClipboardCheck, ClipboardList, Cpu, Droplets, FileBarChart,
   FlaskConical, Gauge, Globe2, Grid3x3, HeartPulse, Home, KeyRound, Layers, Leaf, LineChart, ListChecks, type LucideIcon,
   Radio, ScrollText, Settings2, ShieldCheck, Sprout, Stethoscope, SunMedium, ThermometerSun, TrendingUp, Users, Wheat, Workflow, Zap,
@@ -45,7 +46,7 @@ export type View =
 
 /** Pages added for the role experiences. Phases 3 to 5 add more. `phase: 0` = planned, not yet scheduled. */
 export type RolePage =
-  | 'permissions-matrix' | 'grower-cycles' | 'grower-care' | 'grower-health' | 'grower-harvest'
+  | 'permissions-matrix' | 'rack-layout' | 'grower-cycles' | 'grower-care' | 'grower-health' | 'grower-harvest'
   | 'ops-rooms' | 'ops-zones' | 'ops-activities' | 'ops-harvests'
   | 'mgr-business' | 'mgr-facilities' | 'mgr-forecast' | 'mgr-resources' | 'mgr-people' | 'mgr-reports'
   | 'eng-technical' | 'eng-devices' | 'eng-automation' | 'eng-mqtt' | 'eng-calibration'
@@ -60,6 +61,7 @@ export const NAVIGATION: Record<Experience, NavItem[]> = {
     { key: 'plants', label: 'My Plants', icon: Leaf, view: page('growth'), permission: 'plant.read', tab: true },
     { key: 'explore', label: 'Explore Plants', icon: Sprout, view: page('library') },
     { key: 'cycles', label: 'Growing Cycles', icon: CalendarDays, view: role('grower-cycles'), permission: 'plant.read' },
+    { key: 'racks', label: 'Rack Layout', icon: LayoutGrid, view: role('rack-layout'), permission: 'facility.manage' },
     { key: 'care', label: 'Care Schedule', icon: ListChecks, view: role('grower-care'), permission: 'task.complete', tab: true },
     { key: 'health', label: 'Plant Health', icon: HeartPulse, view: role('grower-health'), permission: 'activity.log', tab: true },
     { key: 'harvest', label: 'Harvest', icon: Wheat, view: role('grower-harvest'), permission: 'harvest.record' },
@@ -78,6 +80,7 @@ export const NAVIGATION: Record<Experience, NavItem[]> = {
   manager: [
     { key: 'business', label: 'Business Overview', icon: TrendingUp, view: role('mgr-business'), permission: 'analytics.read', tab: true },
     { key: 'facilities', label: 'Facility Management', icon: Building2, view: role('mgr-facilities'), permission: 'facility.manage' },
+    { key: 'racks', label: 'Rack Layout', icon: LayoutGrid, view: role('rack-layout'), permission: 'facility.manage' },
     { key: 'production', label: 'Production Analytics', icon: BarChart3, view: page('analytics'), permission: 'analytics.read', tab: true },
     { key: 'forecast', label: 'Harvest Forecast', icon: CalendarDays, view: role('mgr-forecast'), permission: 'analytics.read', tab: true },
     { key: 'resources', label: 'Resource Consumption', icon: Zap, view: role('mgr-resources'), permission: 'analytics.read' },

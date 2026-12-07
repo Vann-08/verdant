@@ -25,7 +25,7 @@ const vpd = (tc: number, rh: number) => 0.6108 * Math.exp((17.27 * tc) / (tc + 2
 
 /** Every installed sensor with its location, live value, 24 h trend, range and status. */
 export function SensorRegistry() {
-  const { state, preset, live } = useApp()
+  const { state, preset, live, zones } = useApp()
   const { sensors } = useFacility()
   const { t } = useT()
   const [filter, setFilter] = useState<'all' | 'attention'>('all')
@@ -49,8 +49,8 @@ export function SensorRegistry() {
   const trend = (s: SensorState) => {
     const raw = h[s.def.metric]
     if (!raw) return []
-    const zone = s.def.zoneId ? zoneById(s.def.zoneId) : null
-    let rows = zone ? raw.map((p) => ({ t: p.t, v: zoneAdjust(s.def.metric, p.v, zone, isActive(state.cycle, zone.id)) ?? 0 })) : raw
+    const zone = s.def.zoneId ? zoneById(zones, s.def.zoneId) : null
+    let rows = zone ? raw.map((p) => ({ t: p.t, v: zoneAdjust(s.def.metric, p.v, zone, isActive(state.cycles, zone.id)) ?? 0 })) : raw
     if (s.def.offlineSinceMin != null) rows = rows.filter((p) => p.t <= Date.now() - s.def.offlineSinceMin! * 60000)
     return rows
   }
@@ -88,7 +88,7 @@ export function SensorRegistry() {
                 {rows.map((s) => {
                   const meta = METRIC_META[s.def.metric]
                   const band = targetFor(s.def.metric, state.targets, state.lighting, preset)
-                  const zone = s.def.zoneId ? zoneById(s.def.zoneId) : null
+                  const zone = s.def.zoneId ? zoneById(zones, s.def.zoneId) : null
                   return (
                     <li key={sensorKey(s.def)}>
                       <button onClick={() => setOpen(sensorKey(s.def))}

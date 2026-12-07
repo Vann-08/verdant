@@ -1,14 +1,14 @@
 import { useMemo, useRef, useState } from 'react'
 import { Camera, ImagePlus, Trash2 } from 'lucide-react'
 import { CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Scatter, Tooltip, XAxis, YAxis } from 'recharts'
-import type { Observation } from '../domain/types'
-import { useApp, useDerived } from '../store/AppStore'
+import type { GrowingCycle, Observation } from '../domain/types'
+import { useApp } from '../store/AppStore'
 import { Confirm, PageHeader, SourceTag } from '../components/ui/primitives'
 import { PhaseTimeline } from '../components/viz/PhaseTimeline'
 import { PlantArt } from '../components/viz/PlantArt'
 import { CHART } from '../components/viz/HistoryChart'
 import { useToast } from '../components/ui/Toast'
-import { daysBetween, fmtDate, parseISODate, referenceHeight, toISODate } from '../lib/horticulture'
+import { cycleProgress, daysBetween, fmtDate, parseISODate, referenceHeight, toISODate } from '../lib/horticulture'
 import { fmt } from '../lib/metrics'
 import { useT } from '../i18n'
 import { resizeImage } from '../lib/image'
@@ -18,11 +18,15 @@ const STAGE_GROWTH = [0.18, 0.36, 0.65, 0.88, 1]
 const expected = referenceHeight
 
 export default function Growth() {
-  const { state, preset, dispatch } = useApp()
-  const { progress } = useDerived()
+  const { state, cycle: lead, presetOf, dispatch } = useApp()
+  // Several crops can grow at once; each keeps its own growth log.
+  const [selId, setSelId] = useState(lead.id)
+  const cycle = state.cycles.find((c) => c.id === selId) ?? lead
+  const preset = presetOf(cycle)
+  const progress = cycleProgress(cycle, preset)
   const toast = useToast()
   const [remove, setRemove] = useState<Observation | null>(null)
-  const obs = state.cycle.observations
+  const obs = cycle.observations
   const { t } = useT()
 
   const curve = useMemo(() => {
@@ -36,7 +40,15 @@ export default function Growth() {
 
   return (
     <div className="space-y-8">
-      <PageHeader title={t('Growth monitoring')} lede={t('{name}, {n} plants in {zones}. Planted {date}.', { name: preset.commonName, n: state.cycle.plantCount, zones: state.cycle.zoneIds.join(', '), date: fmtDate(state.cycle.plantingDate) })} />
+      <PageHeader title={t('Growth monitoring')} lede={t('{name}, {n} plants in {zones}. Planted {date}.', { name: t(preset.commonName), n: cycle.plantCount, zones: cycle.zoneIds.join(', '), date: fmtDate(cycle.plantingDate) })}>
+        {state.cycles.length > 1 && (
+          <label className="flex items-center gap-2 text-[13px] text-ink-2">{t('Crop')}
+            <select className="field h-9 min-w-[200px]" value={cycle.id} onChange={(e) => setSelId(e.target.value)}>
+              {state.cycles.map((c) => <option key={c.id} value={c.id}>{t(presetOf(c).commonName)} · {c.zoneIds.join(', ')}</option>)}
+            </select>
+          </label>
+        )}
+      </PageHeader>
 
       {/* Stage journey */}
       <section className="overflow-hidden rounded-md border border-line bg-paper">
@@ -54,13 +66,13 @@ export default function Growth() {
           })}
         </div>
         <div className="px-5 py-5">
-          <PhaseTimeline preset={preset} progress={progress} plantingDate={state.cycle.plantingDate} />
+          <PhaseTimeline preset={preset} progress={progress} plantingDate={cycle.plantingDate} />
           <p className="mt-4 max-w-2xl text-[13px] leading-relaxed text-ink-2"><b className="font-semibold text-ink">{t('{p}, day {a} of {b}.', { p: progress.phase.label, a: progress.dayInPhase, b: progress.phase.days })}</b> {t(progress.phase.note)}</p>
         </div>
         <dl className="grid grid-cols-2 border-t border-line sm:grid-cols-4">
           {[
             ['Current stage', t(progress.phase.label)],
-            ['Planting date', fmtDate(state.cycle.plantingDate)],
+            ['Planting date', fmtDate(cycle.plantingDate)],
             ['Days after planting', t('{d} DAP', { d: progress.dap })],
             ['Estimated harvest', fmtDate(progress.harvestStart)],
           ].map(([k, v], i) => (
@@ -101,7 +113,7 @@ export default function Growth() {
             <span className="flex items-center gap-2"><span className="h-0 w-4 border-t-2 border-dashed border-c2" />{t('Reference curve')}</span>
           </div>
         </div>
-        <div className="xl:col-span-5"><ObservationForm onSaved={() => toast({ tone: 'success', title: t('Observation saved'), body: t('Added to the growth log.') })} /></div>
+        <div className="xl:col-span-5"><ObservationForm cycle={cycle} onSaved={() => toast({ tone: 'success', title: t('Observation saved'), body: t('Added to the growth log.') })} /></div>
       </section>
 
       <section>
@@ -138,14 +150,14 @@ export default function Growth() {
       {remove && (
         <Confirm title={t('Delete this observation?')} body={t("Day {d} entry from {date} will be removed from the log. This can't be undone.", { d: remove.dap, date: fmtDate(remove.date) })}
           confirmLabel={t('Delete observation')} tone="danger" onCancel={() => setRemove(null)}
-          onConfirm={() => { dispatch({ type: 'observation/remove', id: remove.id }); setRemove(null); toast({ tone: 'info', title: t('Observation deleted') }) }} />
+          onConfirm={() => { dispatch({ type: 'observation/remove', cycleId: cycle.id, id: remove.id }); setRemove(null); toast({ tone: 'info', title: t('Observation deleted') }) }} />
       )}
     </div>
   )
 }
 
-function ObservationForm({ onSaved }: { onSaved: () => void }) {
-  const { state, dispatch } = useApp()
+function ObservationForm({ cycle, onSaved }: { cycle: GrowingCycle; onSaved: () => void }) {
+  const { dispatch } = useApp()
   const toast = useToast()
   const [date, setDate] = useState(toISODate(new Date()))
   const [height, setHeight] = useState('')
@@ -155,7 +167,7 @@ function ObservationForm({ onSaved }: { onSaved: () => void }) {
   const [loadingPhoto, setLoadingPhoto] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
   const { t } = useT()
-  const dap = date ? daysBetween(parseISODate(state.cycle.plantingDate), parseISODate(date)) : 0
+  const dap = date ? daysBetween(parseISODate(cycle.plantingDate), parseISODate(date)) : 0
   const invalid = !date || dap < 0 || (!height && !leaves && !note && !photo)
 
   const pick = async (f?: File) => {
@@ -168,7 +180,7 @@ function ObservationForm({ onSaved }: { onSaved: () => void }) {
   return (
     <form className="rounded-md border border-line bg-paper p-5" onSubmit={(e) => {
       e.preventDefault()
-      dispatch({ type: 'observation/add', obs: { id: Math.random().toString(36).slice(2), date, dap, heightCm: height ? Number(height) : undefined, leafCount: leaves ? Number(leaves) : undefined, note: note.trim(), photo: photo ?? undefined } })
+      dispatch({ type: 'observation/add', cycleId: cycle.id, obs: { id: Math.random().toString(36).slice(2), date, dap, heightCm: height ? Number(height) : undefined, leafCount: leaves ? Number(leaves) : undefined, note: note.trim(), photo: photo ?? undefined } })
       setHeight(''); setLeaves(''); setNote(''); setPhoto(null)
       onSaved()
     }}>

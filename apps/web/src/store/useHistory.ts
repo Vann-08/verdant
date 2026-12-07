@@ -7,7 +7,7 @@ type Result = { data: SeriesPoint[] | null; loading: boolean; error: string | nu
 
 function useCtxKey() {
   const { state } = useApp()
-  return JSON.stringify([state.cycle.presetId, state.cycle.zoneIds, state.cycle.plantCount, state.targets, state.lighting.ppfd, state.lighting.photoperiod, state.lighting.startTime, state.lighting.on, state.settings.simulateFault])
+  return JSON.stringify([state.leadId, state.cycles.map((c) => [c.presetId, c.zoneIds, c.plantCount]), state.targets, state.lighting.ppfd, state.lighting.photoperiod, state.lighting.startTime, state.lighting.on, state.settings.simulateFault])
 }
 
 function useAsync(load: () => Promise<SeriesPoint[]>, key: string): Result {

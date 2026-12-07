@@ -7,6 +7,7 @@ import { itemForPage, NAVIGATION, parseHash, toHash, type Experience, type NavIt
 import { PlannedPage } from './app/PlannedPage'
 import { PermissionsMatrix } from './app/PermissionsMatrix'
 import { GrowerProvider } from './store/GrowerStore'
+import { RackLayoutPage } from './pages/settings/RackLayout'
 import GrowerCycles from './pages/grower/Cycles'
 import GrowerCare from './pages/grower/Care'
 import GrowerHealth from './pages/grower/Health'
@@ -111,6 +112,7 @@ function ViewFor({ view, item, go }: { view: View; item: NavItem; go: (p: PageKe
   if (view.kind === 'role-page') {
     switch (view.page) {
       case 'permissions-matrix': return <PermissionsMatrix />
+      case 'rack-layout': return <RackLayoutPage />
       case 'grower-cycles': return <GrowerCycles />
       case 'grower-care': return <GrowerCare />
       case 'grower-health': return <GrowerHealth />

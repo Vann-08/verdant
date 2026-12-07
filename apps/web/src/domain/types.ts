@@ -69,9 +69,21 @@ export interface PlantPreset {
   tone: string
 }
 
+/**
+ * One rack in the growing room. Every tier of a rack has the same tray, so
+ * plant sites and canopy area are given per tier. Zone ids are rack id + tier
+ * number ("A1" is rack A, bottom tier).
+ */
+export interface RackDef {
+  id: string // e.g. "A"
+  tiers: number // 1..12
+  sites: number // plant sites per tier
+  areaM2: number // canopy area per tier
+}
+
 export interface Zone {
   id: string // e.g. "A2"
-  rack: 'A' | 'B' | 'C'
+  rack: string
   level: number // 1 = floor level
   capacity: number // plant sites in the tray
   areaM2: number
@@ -87,6 +99,10 @@ export interface Observation {
   photo?: string // data URL (kept small; resized client side)
 }
 
+/**
+ * A crop growing on one or more tiers. Several cycles can run at once, each on
+ * its own tiers (a whole rack, or single tiers), with its own planting date.
+ */
 export interface GrowingCycle {
   id: string
   presetId: PlantId

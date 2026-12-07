@@ -2,7 +2,7 @@ import type {
   ConnectionState, EnvironmentTargets, GrowingCycle, IrrigationConfig, LightingConfig,
   MetricKey, PlantPreset, SensorReading, SensorSnapshot, SeriesPoint, TimeRange,
 } from '../domain/types'
-import { calcDLI, isInPhotoperiod, lightingEnergy, litArea, parseHM } from '../lib/horticulture'
+import { calcDLI, isInPhotoperiod, lightingEnergy, parseHM } from '../lib/horticulture'
 
 /**
  * Hardware boundary.
@@ -15,7 +15,10 @@ import { calcDLI, isInPhotoperiod, lightingEnergy, litArea, parseHM } from '../l
  */
 export interface SimContext {
   preset: PlantPreset
+  /** The leading crop, with every planted tier and the total plant count. */
   cycle: GrowingCycle
+  /** Canopy area of every planted tier (m²). */
+  areaM2: number
   targets: EnvironmentTargets
   lighting: LightingConfig
   irrigation: IrrigationConfig
@@ -168,7 +171,7 @@ export class MockSensorSource implements SensorSource {
     const rnd = mulberry32(hash(metric + days + ctx.preset.id + ctx.cycle.zoneIds.join('')))
     const today = new Date(); today.setHours(0, 0, 0, 0)
     const dliToday = calcDLI(ctx.lighting.ppfd, ctx.lighting.photoperiod)
-    const area = litArea(ctx.cycle)
+    const area = ctx.areaM2
     const kwh = lightingEnergy({ ...ctx.lighting, on: true }, area).kwhPerDay
     const waterPerPlant = ctx.preset.waterPerPlantL
     const out: SeriesPoint[] = []

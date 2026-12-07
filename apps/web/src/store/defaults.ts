@@ -76,4 +76,17 @@ export function defaultCycle(): GrowingCycle {
   }
 }
 
+/** Sample second crop: pak choy on rack C, a week behind the lettuce. */
+export function sampleSecondCycle(): GrowingCycle {
+  return {
+    id: 'cyc-sample-2',
+    presetId: 'pakchoy',
+    plantingDate: toISODate(addDays(new Date(), -12)),
+    plantCount: 260,
+    zoneIds: ['C1', 'C2', 'C3', 'C4'],
+    activatedAt: addDays(new Date(), -12).toISOString(),
+    observations: [],
+  }
+}
+
 export const DEFAULT_PRESET = PRESET_MAP.lettuce

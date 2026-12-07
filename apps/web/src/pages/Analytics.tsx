@@ -9,7 +9,8 @@ import { targetsFromPreset, lightingFromPreset } from '../store/defaults'
 import { PageHeader, ChartSkeleton, ErrorState, Tip } from '../components/ui/primitives'
 import { CHART, ChartTooltip, DailyBars, tickTime } from '../components/viz/HistoryChart'
 import { useToast } from '../components/ui/Toast'
-import { addDays, calcDLI, toISODate, ZONES } from '../lib/horticulture'
+import { addDays, calcDLI, toISODate } from '../lib/horticulture'
+import { areaOf } from '../lib/layout'
 import { fmt } from '../lib/metrics'
 import { useT } from '../i18n'
 
@@ -17,9 +18,9 @@ const METRICS: DailyMetric[] = ['dli', 'waterL', 'energyKwh', 'tempMean', 'humid
 type Data = Record<DailyMetric, SeriesPoint[]>
 
 export default function Analytics() {
-  const { state, simContext, presets } = useApp()
+  const { state, cycle: lead, simContext, presets, zones: allZones } = useApp()
   const toast = useToast()
-  const [plant, setPlant] = useState<string>(state.cycle.presetId)
+  const [plant, setPlant] = useState<string>(lead.presetId)
   const [zone, setZone] = useState<string>('all')
   const today = toISODate(new Date())
   const [from, setFrom] = useState(toISODate(addDays(new Date(), -29)))
@@ -30,16 +31,20 @@ export default function Analytics() {
   const { t } = useT()
 
   const preset = findPreset(plant, state.customPresets)
-  const isCurrent = plant === state.cycle.presetId
-  const zones = zone === 'all' ? state.cycle.zoneIds : [zone]
+  // A plant that is growing now uses its own cycle's tiers and plant count.
+  const growing = state.cycles.find((c) => c.presetId === plant)
+  const isCurrent = !!growing
+  const ownZones = growing?.zoneIds ?? lead.zoneIds
+  const zones = zone === 'all' ? ownZones : [zone]
 
   useEffect(() => {
     let alive = true
     setData(null); setError(null)
     const base = simContext()
     const p = findPreset(plant, state.customPresets)
-    const ctx = isCurrent ? { ...base, cycle: { ...base.cycle, zoneIds: zones, plantCount: Math.round(base.cycle.plantCount * zones.length / base.cycle.zoneIds.length) } } : {
-      ...base, preset: p, targets: targetsFromPreset(p), lighting: lightingFromPreset(p, 'vegetative', base.lighting),
+    const areaM2 = areaOf(allZones, zones)
+    const ctx = growing ? { ...base, preset: p, areaM2, cycle: { ...growing, zoneIds: zones, plantCount: Math.round(growing.plantCount * zones.length / growing.zoneIds.length) } } : {
+      ...base, preset: p, areaM2, targets: targetsFromPreset(p), lighting: lightingFromPreset(p, 'vegetative', base.lighting),
       cycle: { ...base.cycle, presetId: p.id, zoneIds: zones, plantCount: zones.length * 68 },
     }
     Promise.all(METRICS.map((m) => sensorSource.fetchDaily(m, 90, ctx))).then(
@@ -60,7 +65,7 @@ export default function Analytics() {
   const sum = (m: DailyMetric) => filtered ? filtered[m].reduce((s, p) => s + p.v, 0) : 0
   const avg = (m: DailyMetric) => filtered && filtered[m].length ? sum(m) / filtered[m].length : 0
   const days = filtered?.dli.length ?? 0
-  const plants = isCurrent ? Math.round(state.cycle.plantCount * zones.length / state.cycle.zoneIds.length) : zones.length * 68
+  const plants = growing ? Math.round(growing.plantCount * zones.length / growing.zoneIds.length) : zones.length * 68
   const dliAttain = Math.min(1.05, avg('dli') / preset.dli.target)
   const projectedKg = (plants * preset.yieldPerPlantG * (0.75 + 0.25 * dliAttain)) / 1000
   const cycleLen = preset.phases.reduce((s, p) => s + p.days, 0)
@@ -93,14 +98,14 @@ export default function Analytics() {
       {/* Filters: one row above all charts */}
       <div className="flex flex-wrap items-end gap-3 rounded-md border border-line bg-paper px-4 py-3">
         <label className="min-w-[160px]"><span className="mb-1 block text-[12px] text-ink-3">{t('Plant type')}</span>
-          <select className="field" value={plant} onChange={(e) => setPlant(e.target.value)}>
-            {presets.map((p) => <option key={p.id} value={p.id}>{t(p.commonName)}{p.id === state.cycle.presetId ? ` (${t('current cycle')})` : ''}</option>)}
+          <select className="field" value={plant} onChange={(e) => { setPlant(e.target.value); setZone('all') }}>
+            {presets.map((p) => <option key={p.id} value={p.id}>{t(p.commonName)}{state.cycles.some((c) => c.presetId === p.id) ? ` (${t('current cycle')})` : ''}</option>)}
           </select>
         </label>
         <label className="min-w-[140px]"><span className="mb-1 block text-[12px] text-ink-3">{t('Growing zone')}</span>
           <select className="field" value={zone} onChange={(e) => setZone(e.target.value)}>
-            <option value="all">{t('All active zones ({n})', { n: state.cycle.zoneIds.length })}</option>
-            {ZONES.filter((z) => state.cycle.zoneIds.includes(z.id)).map((z) => <option key={z.id} value={z.id}>{t('Zone {id}', { id: z.id })}</option>)}
+            <option value="all">{t('All active zones ({n})', { n: ownZones.length })}</option>
+            {ownZones.map((z) => <option key={z} value={z}>{t('Zone {id}', { id: z })}</option>)}
           </select>
         </label>
         <label><span className="mb-1 block text-[12px] text-ink-3">{t('From')}</span><input type="date" className="field num" value={from} min={toISODate(addDays(new Date(), -89))} max={to} onChange={(e) => setFrom(e.target.value)} /></label>

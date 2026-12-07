@@ -29,6 +29,8 @@ export const localIdentity: IdentityRepo = {
   grower: localGrower,
   org: localOrg,
   eng: localEng,
+  // The layout lives in the app state saved by browserState below.
+  layout: { load: async () => null, save: async () => {} },
 }
 
 /** v1 stored everything under this key. Local mode keeps using it, so nothing moves. */

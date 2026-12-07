@@ -346,3 +346,24 @@ select t.refused($$
   select id, '00000000-0000-0000-0000-00000000000b' from workspaces where kind = 'personal' and created_by = '00000000-0000-0000-0000-00000000000a'
 $$, 'Members cannot be inserted into a personal workspace');
 reset role;
+
+-- 14. Rack layout: members read it, facility managers change it, bad shapes are refused.
+set role authenticated;
+select t.as_user('00000000-0000-0000-0000-00000000000a');
+insert into room_layouts (workspace_id, racks)
+  select org, '[{"id":"A","tiers":5,"sites":60,"areaM2":2.4},{"id":"B","tiers":3,"sites":72,"areaM2":2.4}]' from ctx;
+select t.ok((select jsonb_array_length(racks) from room_layouts where workspace_id = (select org from ctx)) = 2, 'The owner saves a two-rack layout');
+select t.ok((select updated_by from room_layouts where workspace_id = (select org from ctx)) = '00000000-0000-0000-0000-00000000000a', 'The layout records who changed it');
+select t.refused($$ update room_layouts set racks = '[{"id":"A","tiers":0,"sites":60,"areaM2":2.4}]' where workspace_id = (select org from ctx) $$, 'A rack with zero tiers is refused');
+select t.refused($$ update room_layouts set racks = '[{"id":"A","tiers":2,"sites":60,"areaM2":2.4},{"id":"a","tiers":2,"sites":60,"areaM2":2.4}]' where workspace_id = (select org from ctx) $$, 'Duplicate rack ids are refused');
+select t.refused($$ update room_layouts set racks = '[]' where workspace_id = (select org from ctx) $$, 'An empty layout is refused');
+select t.ok(exists (select 1 from audit_log where entity = 'room_layouts'), 'Layout changes are audited');
+
+select t.as_user('00000000-0000-0000-0000-00000000000b');
+select t.ok((select count(*) from room_layouts where workspace_id = (select org from ctx)) = 1, 'An operator in the organization reads the layout');
+with u as (update room_layouts set racks = '[{"id":"Z","tiers":1,"sites":1,"areaM2":1}]' where workspace_id = (select org from ctx) returning 1)
+select t.ok((select count(*) from u) = 0, 'An operator cannot change the layout');
+
+select t.as_user('00000000-0000-0000-0000-00000000000c');
+select t.ok((select count(*) from room_layouts where workspace_id = (select org from ctx)) = 0, 'Non-members cannot read the layout');
+reset role;

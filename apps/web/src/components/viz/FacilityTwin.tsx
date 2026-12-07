@@ -1,6 +1,6 @@
-import type { PlantPreset } from '../../domain/types'
-import { ZONES } from '../../lib/horticulture'
-import { RACKS, TIERS, TIER_HEIGHT_M, type SensorState } from '../../lib/facility'
+import type { GrowingCycle, PlantPreset, RackDef, Zone } from '../../domain/types'
+import { plantsInZone, tierHeightM, type SensorState } from '../../lib/facility'
+import { cycleAt } from '../../lib/layout'
 import type { Severity } from '../../store/useFacility'
 import { PlantArt } from './PlantArt'
 import { fmt } from '../../lib/metrics'
@@ -13,20 +13,18 @@ const AXIS = 80
 const RW = 232
 const GAP = 36
 const TOP = 48
-const LH = 108
 const SLOTS = 8
-const W = AXIS + RW * 3 + GAP * 2 + 14
-const FLOOR = TOP + LH * 4
-const H = FLOOR + 44
 
 const STATUS_FILL: Record<SensorState['status'], string> = { normal: '#8fbf7a', warning: '#e0a43a', critical: '#e0674f', offline: '#8b938e', standby: '#4f6e61' }
 const SEV_STROKE: Record<Severity, string> = { critical: '#e0674f', warning: '#e0a43a', info: '#a7b9a0' }
 
 interface Props {
-  preset: PlantPreset
-  activeZones: string[]
-  plantsIn: (zoneId: string) => number
-  growth: number // 0..1
+  layout: RackDef[]
+  zones: Zone[]
+  cycles: GrowingCycle[]
+  presetOf: (c: GrowingCycle) => PlantPreset
+  /** 0..1 through the cycle. */
+  growthOf: (c: GrowingCycle) => number
   lit: boolean
   lightsEnabled: boolean
   pumpRunning: boolean
@@ -37,16 +35,25 @@ interface Props {
 }
 
 /**
- * Front elevation of Growing Room 1: three 4-tier racks, the LED bar over every
- * tray, plant sites, irrigation risers and every installed sensor in place.
+ * Front elevation of the growing room: every configured rack and tier, the LED
+ * bar over every tray, the crop on each tray, irrigation risers and every
+ * installed sensor in place.
  */
-export function FacilityTwin({ preset, activeZones, plantsIn, growth, lit, lightsEnabled, pumpRunning, sensors, zoneAlerts, selected, onSelect }: Props) {
+export function FacilityTwin({ layout, zones, cycles, presetOf, growthOf, lit, lightsEnabled, pumpRunning, sensors, zoneAlerts, selected, onSelect }: Props) {
   const { t } = useT()
+  const maxTiers = Math.max(...layout.map((r) => r.tiers))
+  // Tall racks get shorter tiers so the drawing stays readable.
+  const LH = maxTiers <= 4 ? 108 : maxTiers <= 6 ? 92 : 76
+  const W = AXIS + RW * layout.length + GAP * (layout.length - 1) + 14
+  const FLOOR = TOP + LH * maxTiers
+  const H = FLOOR + 44
+  const TIERS = Array.from({ length: maxTiers }, (_, i) => maxTiers - i)
+  const activeZones = cycles.flatMap((c) => c.zoneIds)
   const rackX = (i: number) => AXIS + i * (RW + GAP)
-  const tierY = (level: number) => TOP + (4 - level) * LH
+  const tierY = (level: number) => TOP + (maxTiers - level) * LH
 
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full select-none" role="group" aria-label={t('Rack cross-section. {n} of 12 zones active.', { n: activeZones.length })}>
+    <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full select-none" role="group" aria-label={t('Rack cross-section. {n} of {m} zones active.', { n: activeZones.length, m: zones.length })}>
       <defs>
         <linearGradient id="tw-cone" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="#eef3cf" stopOpacity="0.26" />
@@ -64,7 +71,7 @@ export function FacilityTwin({ preset, activeZones, plantsIn, growth, lit, light
           <g key={level}>
             <line x1={AXIS - 14} x2={AXIS - 4} y1={y} y2={y} stroke="#a7b9a0" strokeOpacity="0.5" />
             <text x={AXIS - 18} y={y - 14} textAnchor="end" fontSize="12.5" fontWeight={600} fill="#c9d4c2" fontFamily="Instrument Sans">{t('Tier {n}', { n: level })}</text>
-            <text x={AXIS - 18} y={y - 1} textAnchor="end" fontSize="11.5" fill="#a7b9a0" fontFamily="Instrument Sans">{fmt(TIER_HEIGHT_M[level], 2)} m</text>
+            <text x={AXIS - 18} y={y - 1} textAnchor="end" fontSize="11.5" fill="#a7b9a0" fontFamily="Instrument Sans">{fmt(tierHeightM(level), 2)} m</text>
           </g>
         )
       })}
@@ -73,25 +80,30 @@ export function FacilityTwin({ preset, activeZones, plantsIn, growth, lit, light
       {/* floor */}
       <rect x={0} y={FLOOR} width={W} height={H - FLOOR} fill="url(#tw-floor)" />
       <line x1={0} x2={W} y1={FLOOR} y2={FLOOR} stroke="#a7b9a0" strokeOpacity="0.35" />
-      {[0, 1].map((i) => (
+      {layout.slice(1).map((_, i) => (
         <text key={i} x={rackX(i) + RW + GAP / 2} y={FLOOR + 18} textAnchor="middle" fontSize="11.5" fill="#6f8b7e" fontFamily="Instrument Sans">{t('Aisle')}</text>
       ))}
 
-      {RACKS.map((rack, ri) => {
+      {layout.map((def, ri) => {
+        const rack = def.id
         const rx = rackX(ri)
-        const activeTiers = TIERS.filter((l) => activeZones.includes(`${rack}${l}`))
+        const rackTiers = TIERS.filter((l) => l <= def.tiers)
+        const activeTiers = rackTiers.filter((l) => activeZones.includes(`${rack}${l}`))
+        const crops = [...new Set(activeTiers.map((l) => cycleAt(cycles, `${rack}${l}`)!).map((c) => t(presetOf(c).commonName)))]
+        const rackTop = tierY(def.tiers)
         const topActive = activeTiers.length ? Math.max(...activeTiers) : null
         const riserX = rx + RW - 10
         return (
           <g key={rack}>
             {/* header */}
-            <text x={rx} y={TOP - 18} fontSize="15" fontWeight={600} fill="#f5f4ed" fontFamily="Instrument Sans">{t('Rack {rack}', { rack })}</text>
-            <text x={rx + RW} y={TOP - 18} textAnchor="end" fontSize="12" fill="#a7b9a0" fontFamily="Instrument Sans">{t('{a} of {b} tiers active', { a: activeTiers.length, b: 4 })}</text>
-            <line x1={rx} x2={rx + RW} y1={TOP - 9} y2={TOP - 9} stroke="#a7b9a0" strokeOpacity="0.25" />
+            <text x={rx} y={rackTop - 18} fontSize="15" fontWeight={600} fill="#f5f4ed" fontFamily="Instrument Sans">{t('Rack {rack}', { rack })}</text>
+            <text x={rx + RW} y={rackTop - 18} textAnchor="end" fontSize="12" fill="#a7b9a0" fontFamily="Instrument Sans">{t('{a} of {b} tiers active', { a: activeTiers.length, b: def.tiers })}</text>
+            {crops.length > 0 && <text x={rx} y={rackTop - 34} fontSize="12" fill="#d5e7a1" fontFamily="Instrument Sans">{crops.length > 2 ? t('{n} crops', { n: crops.length }) : crops.join(' · ')}</text>}
+            <line x1={rx} x2={rx + RW} y1={rackTop - 9} y2={rackTop - 9} stroke="#a7b9a0" strokeOpacity="0.25" />
 
             {/* uprights and feet */}
-            <rect x={rx} y={TOP - 4} width={4} height={FLOOR - TOP + 4} fill="#3d5d50" />
-            <rect x={rx + RW - 4} y={TOP - 4} width={4} height={FLOOR - TOP + 4} fill="#3d5d50" />
+            <rect x={rx} y={rackTop - 4} width={4} height={FLOOR - rackTop + 4} fill="#3d5d50" />
+            <rect x={rx + RW - 4} y={rackTop - 4} width={4} height={FLOOR - rackTop + 4} fill="#3d5d50" />
             <rect x={rx - 3} y={FLOOR - 3} width={10} height={3} fill="#4f6e61" />
             <rect x={rx + RW - 7} y={FLOOR - 3} width={10} height={3} fill="#4f6e61" />
 
@@ -103,12 +115,15 @@ export function FacilityTwin({ preset, activeZones, plantsIn, growth, lit, light
               </g>
             )}
 
-            {TIERS.map((level) => {
-              const zone = ZONES.find((z) => z.rack === rack && z.level === level)!
-              const active = activeZones.includes(zone.id)
+            {rackTiers.map((level) => {
+              const zone = zones.find((z) => z.rack === rack && z.level === level)!
+              const cycle = cycleAt(cycles, zone.id)
+              const active = !!cycle
+              const preset = cycle ? presetOf(cycle) : null
+              const growth = cycle ? growthOf(cycle) : 0
               const y = tierY(level)
               const on = active && lit
-              const plants = plantsIn(zone.id)
+              const plants = plantsInZone(cycle, zone.id)
               const filled = active ? Math.max(1, Math.round((plants / zone.capacity) * SLOTS)) : 0
               const slot = (RW - 56) / SLOTS
               const size = Math.min(LH - 34, slot * 1.45)
@@ -121,7 +136,7 @@ export function FacilityTwin({ preset, activeZones, plantsIn, growth, lit, light
                 <g
                   key={zone.id}
                   role="button" tabIndex={0} aria-pressed={isSel}
-                  aria-label={`${t(active ? 'Zone {id}, active' : 'Zone {id}, idle', { id: zone.id })}. ${active ? t('{a} of {b} sites planted', { a: plants, b: zone.capacity }) + '. ' : ''}${ledState}.`}
+                  aria-label={`${t(active ? 'Zone {id}, active' : 'Zone {id}, idle', { id: zone.id })}. ${preset ? t(preset.commonName) + ', ' + t('{a} of {b} sites planted', { a: plants, b: zone.capacity }) + '. ' : ''}${ledState}.`}
                   onClick={() => onSelect(zone.id)}
                   onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(zone.id) } }}
                   className="cursor-pointer outline-none [&:focus-visible>.tw-focus]:opacity-100 [&:hover>.tw-hover]:opacity-100"
@@ -135,7 +150,7 @@ export function FacilityTwin({ preset, activeZones, plantsIn, growth, lit, light
                   {/* plant sites */}
                   {Array.from({ length: SLOTS }, (_, i) => {
                     const cx = rx + 28 + i * slot + slot / 2
-                    if (i < filled) {
+                    if (i < filled && preset) {
                       return (
                         <PlantArt key={i} id={preset.art} tone={preset.tone} growth={0.45 + growth * 0.55} pot={false} viewBox={CROP[preset.art] ?? '18 50 64 47'}
                           svgProps={{ x: cx - size / 2, y: trayY - size * 0.734 + 1, width: size, height: size * 0.734, opacity: on ? 1 : 0.72 }} />
@@ -153,6 +168,7 @@ export function FacilityTwin({ preset, activeZones, plantsIn, growth, lit, light
                   <g transform={`translate(${rx + 14} ${y + 27})`}>
                     <circle r={3.2} cx={2} cy={-4} fill={!active ? '#4f6e61' : on ? '#d5e7a1' : '#d5a65a'} />
                     <text x={10} y={0} fontSize="14" fontWeight={700} fill={active ? '#f5f4ed' : '#8ea597'} fontFamily="Instrument Sans">{zone.id}</text>
+                    {preset && <text x={14 + zone.id.length * 9} y={0} fontSize="11.5" fill="#d5e7a1" fillOpacity={0.85} fontFamily="Instrument Sans">{short(t(preset.commonName))}</text>}
                   </g>
                   <text x={rx + RW - 16} y={y + 27} textAnchor="end" fontSize="12.5" fill={active ? '#c9d4c2' : '#6f8b7e'} fontFamily="Instrument Sans" className="num">
                     {active ? `${plants}/${zone.capacity}` : t('Idle')}
@@ -183,3 +199,5 @@ export function FacilityTwin({ preset, activeZones, plantsIn, growth, lit, light
     </svg>
   )
 }
+
+const short = (s: string) => (s.length > 13 ? s.slice(0, 12) + '…' : s)

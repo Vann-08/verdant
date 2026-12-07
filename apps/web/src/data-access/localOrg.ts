@@ -1,18 +1,18 @@
 import type { Structure } from '../domain/org'
-import { ZONES } from '../lib/horticulture'
+import { localZones } from './localGrower'
 import type { OrgRepo } from './types'
 
-/** Local mode: the v1 rack, one person, nothing to manage. */
-const STRUCTURE: Structure = {
+/** Local mode: the room's rack tiers, one person, nothing to manage. */
+const structure = (ws: string): Structure => ({
   facilities: [{ id: 'local-facility', name: 'Home' }],
   rooms: [{ id: 'local-room', facilityId: 'local-facility', name: 'Growing room' }],
-  zones: ZONES.map((z) => ({ id: z.id, facilityId: 'local-facility', roomId: 'local-room', name: `Zone ${z.id}`, areaM2: z.areaM2 })),
-}
+  zones: localZones(ws).map((z) => ({ id: z.id, facilityId: 'local-facility', roomId: 'local-room', name: `Zone ${z.id}`, areaM2: z.areaM2 })),
+})
 const needsAccount = async () => { throw new Error('Organizations need an account. Connect Supabase to create one.') }
 
 export const localOrg: OrgRepo = {
   editable: false,
-  structure: async () => STRUCTURE,
+  structure: async (ws) => structure(ws),
   addFacility: needsAccount, addRoom: needsAccount, addZone: needsAccount, rename: needsAccount, remove: needsAccount,
   people: async () => [],
   addPerson: needsAccount, grant: needsAccount, revoke: needsAccount, removePerson: needsAccount,
