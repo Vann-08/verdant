@@ -22,10 +22,17 @@ function placeText(c: GrowingCycle, tiersOf: (rack: string) => number, t: Return
  * crop leads: the room's climate, lighting and irrigation follow its preset.
  */
 export function CropsOnRacks({ go, onZone }: { go: (p: PageKey) => void; onZone: (zoneId: string) => void }) {
-  const { state, presetOf, preset: leadPreset, dispatch } = useApp()
+  const { state, presetOf, preset: leadPreset, endCycle, setLead } = useApp()
   const { t } = useT()
   const toast = useToast()
   const [ask, setAsk] = useState<{ kind: 'end' | 'lead'; c: GrowingCycle } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const run = async (f: () => Promise<void>, ok: string, vars: Record<string, string>) => {
+    setBusy(true)
+    try { await f(); setAsk(null); toast({ tone: ok.startsWith('Room') ? 'success' : 'info', title: t(ok, vars) }) }
+    catch (e) { toast({ tone: 'error', title: t('Could not save the change'), body: t((e as Error).message) }) }
+    finally { setBusy(false) }
+  }
   const tiersOf = (rack: string) => state.layout.find((r) => r.id === rack)?.tiers ?? 0
   const list = [...state.cycles].sort((a, b) => (a.id === state.leadId ? -1 : b.id === state.leadId ? 1 : a.plantingDate.localeCompare(b.plantingDate)))
 
@@ -38,7 +45,10 @@ export function CropsOnRacks({ go, onZone }: { go: (p: PageKey) => void; onZone:
         </div>
         <button className="btn btn-ghost h-9" onClick={() => go('library')}><Plus className="size-4" /> {t('Plant another crop')}</button>
       </div>
-      <ul className="divide-y divide-line border-y border-line">
+      {list.length === 0 && (
+        <p className="border-y border-line py-6 text-[13px] text-ink-2">{t('Nothing is planted on the racks. Pick a crop in the plant library and choose its racks or tiers.')}</p>
+      )}
+      <ul className="divide-y divide-line border-y border-line empty:hidden">
         {list.map((c) => {
           const p = presetOf(c)
           const pr = cycleProgress(c, p)
@@ -67,9 +77,7 @@ export function CropsOnRacks({ go, onZone }: { go: (p: PageKey) => void; onZone:
               </div>
               <div className="col-span-2 flex flex-wrap justify-end gap-1.5 md:col-span-1">
                 {!lead && <button className="btn btn-ghost h-8 px-3 text-[12.5px]" onClick={() => setAsk({ kind: 'lead', c })}>{t('Make leading crop')}</button>}
-                <button className="btn btn-ghost h-8 px-3 text-[12.5px]" disabled={state.cycles.length <= 1}
-                  title={state.cycles.length <= 1 ? t('The room always has one crop. Plant another crop to replace it.') : undefined}
-                  onClick={() => setAsk({ kind: 'end', c })}>{t('End cycle')}</button>
+                <button className="btn btn-ghost h-8 px-3 text-[12.5px]" onClick={() => setAsk({ kind: 'end', c })}>{t('End cycle')}</button>
               </div>
             </li>
           )
@@ -80,15 +88,15 @@ export function CropsOnRacks({ go, onZone }: { go: (p: PageKey) => void; onZone:
       {ask?.kind === 'lead' && (
         <Confirm title={t('Make {name} the leading crop?', { name: t(presetOf(ask.c).commonName) })} confirmLabel={t('Switch room climate')}
           body={t('Climate targets, the lighting schedule and irrigation switch from the {from} preset to the {to} preset. Manual changes to them are replaced.', { from: t(leadPreset.commonName), to: t(presetOf(ask.c).commonName) })}
-          onCancel={() => setAsk(null)}
-          onConfirm={() => { dispatch({ type: 'cycle/lead', id: ask.c.id }); setAsk(null); toast({ tone: 'success', title: t('Room climate now follows {name}', { name: t(presetOf(ask.c).commonName) }) }) }} />
+          busy={busy} onCancel={() => !busy && setAsk(null)}
+          onConfirm={() => run(() => setLead(ask.c.id), 'Room climate now follows {name}', { name: t(presetOf(ask.c).commonName) })} />
       )}
       {ask?.kind === 'end' && (
         <Confirm tone="danger" title={t('End the {name} cycle?', { name: t(presetOf(ask.c).commonName).toLowerCase() })} confirmLabel={t('End cycle')}
           body={t('{zones} become free, and this crop\'s growth log on the dashboard is removed.', { zones: ask.c.zoneIds.join(', ') })
             + (ask.c.id === state.leadId ? ' ' + t('The room climate will follow the next crop in the list.') : '')}
-          onCancel={() => setAsk(null)}
-          onConfirm={() => { dispatch({ type: 'cycle/end', id: ask.c.id }); setAsk(null); toast({ tone: 'info', title: t('{name} cycle ended', { name: t(presetOf(ask.c).commonName) }) }) }} />
+          busy={busy} onCancel={() => !busy && setAsk(null)}
+          onConfirm={() => run(() => endCycle(ask.c.id), '{name} cycle ended', { name: t(presetOf(ask.c).commonName) })} />
       )}
     </section>
   )

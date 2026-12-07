@@ -157,7 +157,7 @@ function Sidebar({ nav, compact, open, size, collapsed, setCollapsed, close }: {
               {!compact && (
                 <div className="min-w-0">
                   <p className="truncate text-[13px] font-semibold text-ivory">{t(preset.commonName)}</p>
-                  <p className="num text-[12px] text-sage">{t('Day {d}, {phase}', { d: progress.dap, phase: progress.phase.label })}</p>
+                  <p className="num text-[12px] text-sage">{state.cycles.length ? t('Day {d}, {phase}', { d: progress.dap, phase: progress.phase.label }) : t('Nothing planted')}</p>
                 </div>
               )}
             </div>

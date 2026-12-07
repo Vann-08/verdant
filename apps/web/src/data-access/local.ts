@@ -29,8 +29,13 @@ export const localIdentity: IdentityRepo = {
   grower: localGrower,
   org: localOrg,
   eng: localEng,
-  // The layout lives in the app state saved by browserState below.
-  layout: { load: async () => null, save: async () => {} },
+  // Racks, crops and growth logs live in the app state saved by browserState below.
+  room: {
+    shared: false,
+    load: async () => null,
+    saveLayout: async () => {}, plant: async () => {}, endCycle: async () => {}, setLead: async () => {},
+    addObservation: async () => {}, removeObservation: async () => {},
+  },
 }
 
 /** v1 stored everything under this key. Local mode keeps using it, so nothing moves. */

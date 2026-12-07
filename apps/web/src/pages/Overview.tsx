@@ -91,6 +91,7 @@ export default function Overview({ go }: { go: (p: PageKey) => void }) {
   const totalPlants = state.cycles.reduce((n, c) => n + c.plantCount, 0)
   const totalYieldKg = state.cycles.reduce((n, c) => n + (c.plantCount * presetOf(c).yieldPerPlantG) / 1000, 0)
   const many = state.cycles.length > 1
+  const idle = state.cycles.length === 0
   const zoneAlerts = useMemo(() => {
     const m: Record<string, Severity> = {}
     for (const a of alerts) if (a.zoneId && (!m[a.zoneId] || a.severity === 'critical')) m[a.zoneId] = a.severity
@@ -119,12 +120,12 @@ export default function Overview({ go }: { go: (p: PageKey) => void }) {
       {/* 1–2. Cycle and species */}
       <section className="grid grid-cols-1 gap-x-10 gap-y-6 border-b border-line pb-7 xl:grid-cols-12">
         <div className="xl:col-span-4">
-          <p className="text-[12.5px] text-ink-3">{t(many ? 'Leading crop, sets the room climate. Planted {date}' : 'Current growing cycle, planted {date}', { date: fmtDate(cycle.plantingDate) })}</p>
+          <p className="text-[12.5px] text-ink-3">{idle ? t('Nothing planted. Room settings follow the last crop') : t(many ? 'Leading crop, sets the room climate. Planted {date}' : 'Current growing cycle, planted {date}', { date: fmtDate(cycle.plantingDate) })}</p>
           <h1 className="display mt-1 text-[40px] font-[400] leading-[1.05] text-ink">{t(preset.commonName)}</h1>
           <p className="display mt-1 text-[15px] italic text-ink-3">{preset.scientificName}, {preset.family}</p>
-          <p className="mt-4 max-w-sm text-[13px] leading-relaxed text-ink-2"><b className="font-semibold text-ink">{t('{p} phase', { p: progress.phase.label })}.</b> {t(progress.phase.note)}</p>
+          {!idle && <p className="mt-4 max-w-sm text-[13px] leading-relaxed text-ink-2"><b className="font-semibold text-ink">{t('{p} phase', { p: progress.phase.label })}.</b> {t(progress.phase.note)}</p>}
         </div>
-        <dl className="grid grid-cols-2 border-l-0 border-line sm:grid-cols-3 xl:col-span-8">
+        {!idle && <><dl className="grid grid-cols-2 border-l-0 border-line sm:grid-cols-3 xl:col-span-8">
           {facts.map(([k, v, sub], i) => (
             <div key={k} className={`border-line py-3 pr-4 ${i % 3 ? 'sm:border-l sm:pl-5' : ''} ${i % 2 ? 'max-sm:border-l max-sm:pl-4' : ''} ${i >= 3 ? 'sm:border-t' : ''} ${i >= 2 ? 'max-sm:border-t' : ''}`}>
               <dt className="k">{k}</dt>
@@ -135,7 +136,7 @@ export default function Overview({ go }: { go: (p: PageKey) => void }) {
         </dl>
         <div className="xl:col-span-12">
           <PhaseTimeline preset={preset} progress={progress} plantingDate={cycle.plantingDate} />
-        </div>
+        </div></>}
       </section>
 
       <CropsOnRacks go={go} onZone={(z) => { setZoneId(z); twinRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }) }} />
@@ -208,7 +209,7 @@ export default function Overview({ go }: { go: (p: PageKey) => void }) {
 
       {/* 7. Growth */}
       <section className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-        <GrowthSummary go={go} />
+        {idle ? <div className="xl:col-span-8" /> : <GrowthSummary go={go} />}
         <div className="xl:col-span-4">
           <h2 className="display mb-3 text-[20px] font-[440]">{t('Recent activity')}</h2>
           <ul className="divide-y divide-line border-y border-line">

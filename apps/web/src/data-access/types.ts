@@ -1,7 +1,7 @@
 import type { BuiltInRole, PermissionGrant } from '@verdant/domain/permissions'
 import type { Person, Scope, Structure } from '../domain/org'
 import type { Calibration, Device, DeviceLimits, EngineeringData, NewDevice, Rule, RuleInput } from '../domain/engineering'
-import type { RackDef } from '../domain/types'
+import type { GrowingCycle, Observation, RackDef } from '../domain/types'
 import type { CareRecord, CycleStatus, GardenCycle, GrowerData, HarvestRecord, HealthEntry, NewCycle, NewHarvest, NewHealthEntry } from '../domain/grower'
 
 /**
@@ -48,20 +48,47 @@ export interface IdentityRepo {
   readonly org: OrgRepo
   /** Devices, calibrations and automation rules (Phase 5). */
   readonly eng: EngineeringRepo
-  /** The growing room's rack layout, shared by everyone in the workspace. */
-  readonly layout: LayoutRepo
+  /** The growing room's racks and the crops on them, shared by everyone in the workspace. */
+  readonly room: RoomRepo
+}
+
+/** What is on the racks, as the server has it. */
+export interface RoomSnapshot {
+  /** Null when the workspace has not saved a layout yet. */
+  layout: RackDef[] | null
+  /** Active cycles on the racks, each with the tiers it covers and its growth log. */
+  cycles: GrowingCycle[]
+  leadId: string | null
+}
+
+export interface PlantInput {
+  presetId: string
+  presetName: string
+  plantCount: number
+  plantingDate: string
+  tiers: string[]
+  lead: boolean
 }
 
 /**
- * Rack layout of the dashboard's growing room. Cloud mode keeps one layout
- * per workspace on the server (table room_layouts); local mode keeps it with
- * the rest of the app state in this browser, so load() returns null there.
+ * The dashboard's growing room. Cloud mode keeps the rack layout (table
+ * room_layouts), the crops on the racks (growing_cycles with tiers, the same
+ * rows the Grower pages use) and their growth logs (plant_health) on the
+ * server; every tier is a growing zone named after it. Local mode keeps all of
+ * it in the app state in this browser: `shared` is false and load() returns null.
  */
-export interface LayoutRepo {
-  /** Saved layout, or null when the workspace has none yet. */
-  load(workspaceId: string): Promise<RackDef[] | null>
+export interface RoomRepo {
+  readonly shared: boolean
+  /** Null when the server has no rack tables yet (migrations not run). */
+  load(workspaceId: string): Promise<RoomSnapshot | null>
   /** Throws a readable message when refused. */
-  save(workspaceId: string, racks: RackDef[]): Promise<void>
+  saveLayout(workspaceId: string, racks: RackDef[]): Promise<void>
+  /** Plants a crop on tiers; crops on those tiers give them up, and end when none are left. */
+  plant(workspaceId: string, input: PlantInput): Promise<void>
+  endCycle(workspaceId: string, cycleId: string): Promise<void>
+  setLead(workspaceId: string, cycleId: string): Promise<void>
+  addObservation(workspaceId: string, cycleId: string, obs: Observation): Promise<void>
+  removeObservation(workspaceId: string, observationId: string): Promise<void>
 }
 
 /** Devices, calibrations and automation rules (Phase 5). Nothing here reaches hardware. */

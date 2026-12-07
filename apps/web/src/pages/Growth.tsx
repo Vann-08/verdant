@@ -18,7 +18,18 @@ const STAGE_GROWTH = [0.18, 0.36, 0.65, 0.88, 1]
 const expected = referenceHeight
 
 export default function Growth() {
-  const { state, cycle: lead, presetOf, dispatch } = useApp()
+  const { state } = useApp()
+  const { t } = useT()
+  if (state.cycles.length === 0) return (
+    <div className="space-y-8">
+      <PageHeader title={t('Growth monitoring')} lede={t('Nothing is planted on the racks. Pick a crop in the plant library and choose its racks or tiers.')} />
+    </div>
+  )
+  return <GrowthLog />
+}
+
+function GrowthLog() {
+  const { state, cycle: lead, presetOf, removeObservation } = useApp()
   // Several crops can grow at once; each keeps its own growth log.
   const [selId, setSelId] = useState(lead.id)
   const cycle = state.cycles.find((c) => c.id === selId) ?? lead
@@ -150,14 +161,14 @@ export default function Growth() {
       {remove && (
         <Confirm title={t('Delete this observation?')} body={t("Day {d} entry from {date} will be removed from the log. This can't be undone.", { d: remove.dap, date: fmtDate(remove.date) })}
           confirmLabel={t('Delete observation')} tone="danger" onCancel={() => setRemove(null)}
-          onConfirm={() => { dispatch({ type: 'observation/remove', cycleId: cycle.id, id: remove.id }); setRemove(null); toast({ tone: 'info', title: t('Observation deleted') }) }} />
+          onConfirm={() => { const id = remove.id; setRemove(null); removeObservation(cycle.id, id).then(() => toast({ tone: 'info', title: t('Observation deleted') }), (e: Error) => toast({ tone: 'error', title: t('Could not delete the observation'), body: t(e.message) })) }} />
       )}
     </div>
   )
 }
 
 function ObservationForm({ cycle, onSaved }: { cycle: GrowingCycle; onSaved: () => void }) {
-  const { dispatch } = useApp()
+  const { addObservation } = useApp()
   const toast = useToast()
   const [date, setDate] = useState(toISODate(new Date()))
   const [height, setHeight] = useState('')
@@ -168,7 +179,7 @@ function ObservationForm({ cycle, onSaved }: { cycle: GrowingCycle; onSaved: () 
   const fileRef = useRef<HTMLInputElement>(null)
   const { t } = useT()
   const dap = date ? daysBetween(parseISODate(cycle.plantingDate), parseISODate(date)) : 0
-  const invalid = !date || dap < 0 || (!height && !leaves && !note && !photo)
+  const invalid = !cycle.id || !date || dap < 0 || (!height && !leaves && !note && !photo)
 
   const pick = async (f?: File) => {
     if (!f) return
@@ -180,9 +191,11 @@ function ObservationForm({ cycle, onSaved }: { cycle: GrowingCycle; onSaved: () 
   return (
     <form className="rounded-md border border-line bg-paper p-5" onSubmit={(e) => {
       e.preventDefault()
-      dispatch({ type: 'observation/add', cycleId: cycle.id, obs: { id: Math.random().toString(36).slice(2), date, dap, heightCm: height ? Number(height) : undefined, leafCount: leaves ? Number(leaves) : undefined, note: note.trim(), photo: photo ?? undefined } })
-      setHeight(''); setLeaves(''); setNote(''); setPhoto(null)
-      onSaved()
+      if (!cycle.id) return
+      addObservation(cycle.id, { id: Math.random().toString(36).slice(2), date, dap, heightCm: height ? Number(height) : undefined, leafCount: leaves ? Number(leaves) : undefined, note: note.trim(), photo: photo ?? undefined }).then(() => {
+        setHeight(''); setLeaves(''); setNote(''); setPhoto(null)
+        onSaved()
+      }, (e: Error) => toast({ tone: 'error', title: t('Could not save the observation'), body: t(e.message) }))
     }}>
       <h2 className="display text-[20px]">{t('Record observation')}</h2>
       <p className="mb-4 text-[12.5px] text-ink-3">{t('Manual entries. They never overwrite sensor data.')}</p>

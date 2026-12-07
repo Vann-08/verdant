@@ -34,6 +34,8 @@ export interface GardenCycle {
   endedOn: string | null
   createdAt: string
   createdBy?: string
+  /** Rack tiers the cycle covers on the dashboard ("A1", "A2"), when it is on the racks. */
+  tiers?: string[]
 }
 
 export interface NewCycle {

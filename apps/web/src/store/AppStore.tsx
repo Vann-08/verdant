@@ -6,7 +6,7 @@ import type {
 import { PRESETS, PRESET_MAP, findPreset } from '../data/presets'
 import { sensorSource, type SimContext } from '../services/sensors'
 import { DEFAULT_SETTINGS, defaultCycle, irrigationFromPreset, lightingFromPreset, sampleSecondCycle, SPECTRA, targetsFromPreset } from './defaults'
-import { browserState } from '../data-access'
+import { browserState, type RoomSnapshot } from '../data-access'
 import { useSession } from '../app/SessionProvider'
 import { areaOf, DEFAULT_LAYOUT, parseLayout, plantedZones, sortZoneIds, zonesLost, zonesOf } from '../lib/layout'
 import { sensorsFor, type SensorDef } from '../lib/facility'
@@ -33,6 +33,8 @@ export interface AppState {
   leadId: string
   /** The racks in the growing room. */
   layout: RackDef[]
+  /** Plant the room settings came from, shown while nothing is planted. */
+  idlePresetId: PlantId
   targets: EnvironmentTargets
   lighting: LightingConfig
   irrigation: IrrigationConfig
@@ -60,6 +62,7 @@ type Action =
   | { type: 'cycle/end'; id: string }
   | { type: 'cycle/lead'; id: string }
   | { type: 'layout'; racks: RackDef[]; force?: boolean }
+  | { type: 'room/sync'; room: RoomSnapshot }
   | { type: 'targets'; patch: Partial<EnvironmentTargets> }
   | { type: 'targets/reset' }
   | { type: 'lighting'; patch: Partial<LightingConfig> }
@@ -87,7 +90,14 @@ function vegetativeStart() {
   return d.toISOString()
 }
 
-export const leadOf = (s: Pick<AppState, 'cycles' | 'leadId'>) => s.cycles.find((c) => c.id === s.leadId) ?? s.cycles[0]
+/** Stand-in cycle while nothing is planted: no tiers, no plants. */
+const idleCycle = (presetId: PlantId): GrowingCycle => ({
+  id: '', presetId, plantingDate: new Date().toISOString().slice(0, 10), plantCount: 0, zoneIds: [], activatedAt: '', observations: [],
+})
+
+/** The leading cycle, or an empty stand-in when nothing is planted. */
+export const leadOf = (s: Pick<AppState, 'cycles' | 'leadId'> & { idlePresetId?: PlantId }) =>
+  s.cycles.find((c) => c.id === s.leadId) ?? s.cycles[0] ?? idleCycle(s.idlePresetId ?? 'lettuce')
 
 /**
  * Takes tiers away from the cycles growing on them. A cycle keeps its plants
@@ -120,6 +130,7 @@ function initialState(): AppState {
     cycles: [lead, sampleSecondCycle()],
     leadId: lead.id,
     layout: DEFAULT_LAYOUT,
+    idlePresetId: lead.presetId,
     targets: targetsFromPreset(preset),
     lighting: lightingFromPreset(preset, 'vegetative'),
     irrigation: irrigationFromPreset(preset),
@@ -170,18 +181,19 @@ function reducer(s: AppState, a: Action): AppState {
     }
     case 'cycle/end': {
       const c = s.cycles.find((x) => x.id === a.id)
-      if (!c || s.cycles.length <= 1) return s
+      if (!c) return s
       const cycles = s.cycles.filter((x) => x.id !== a.id)
       const p = findPreset(c.presetId, s.customPresets)
       const wasLead = leadOf(s).id === c.id
       const next = wasLead ? cycles[0] : leadOf(s)
-      const np = findPreset(next.presetId, s.customPresets)
+      const np = next ? findPreset(next.presetId, s.customPresets) : p
       return {
         ...s,
-        ...(wasLead ? roomFor(s, np) : {}),
+        ...(wasLead && next ? roomFor(s, np) : {}),
         cycles,
-        leadId: next.id,
-        notices: [notice({ tone: 'info', title: '{name} cycle ended', body: wasLead ? '{zones} are free. Room climate now follows {lead}.' : '{zones} are free.', vars: { name: p.commonName, zones: c.zoneIds.join(', '), lead: np.commonName } }), ...s.notices].slice(0, 40),
+        leadId: next?.id ?? '',
+        idlePresetId: wasLead ? c.presetId : s.idlePresetId,
+        notices: [notice({ tone: 'info', title: '{name} cycle ended', body: wasLead && next ? '{zones} are free. Room climate now follows {lead}.' : '{zones} are free.', vars: { name: p.commonName, zones: c.zoneIds.join(', '), lead: np.commonName } }), ...s.notices].slice(0, 40),
       }
     }
     case 'cycle/lead': {
@@ -198,11 +210,21 @@ function reducer(s: AppState, a: Action): AppState {
     case 'layout': {
       const lost = zonesLost(s.cycles, a.racks)
       if (lost.length && !a.force) return s
-      const keep = new Set(zonesOf(a.racks).map((z) => z.id))
-      let cycles = releaseZones(s.cycles, lost)
-      // A layout from the server can drop every planted tier; keep the leading crop on the first tier.
-      if (cycles.length === 0) cycles = [{ ...leadOf(s), zoneIds: [[...keep][0]] }]
-      return { ...s, layout: a.racks, cycles, leadId: cycles.some((c) => c.id === s.leadId) ? s.leadId : cycles[0].id }
+      const cycles = releaseZones(s.cycles, lost)
+      return { ...s, layout: a.racks, cycles, leadId: cycles.some((c) => c.id === s.leadId) ? s.leadId : cycles[0]?.id ?? '' }
+    }
+    case 'room/sync': {
+      // The server is the truth for racks and crops; room settings stay here.
+      const layout = a.room.layout ?? s.layout
+      const ids = new Set(zonesOf(layout).map((z) => z.id))
+      const cycles = a.room.cycles.map((c) => ({ ...c, zoneIds: sortZoneIds(layout, c.zoneIds.filter((z) => ids.has(z))) })).filter((c) => c.zoneIds.length)
+      const leadId = cycles.some((c) => c.id === a.room.leadId) ? a.room.leadId! : cycles[0]?.id ?? ''
+      const before = leadOf(s).presetId
+      const next: AppState = { ...s, layout, cycles, leadId, idlePresetId: cycles.length ? s.idlePresetId : before }
+      const now = leadOf(next).presetId
+      // Someone else changed the leading crop: follow it unless targets were set by hand.
+      if (now !== before && s.targets.source === 'preset') return { ...next, ...roomFor(s, findPreset(now, s.customPresets)) }
+      return next
     }
     case 'targets':
       return { ...s, targets: { ...s.targets, ...a.patch, source: 'manual' } }
@@ -261,13 +283,15 @@ function load(workspaceId: string): AppState {
       // Saved before several crops could grow at once: one cycle under "cycle".
       const saved = Array.isArray(parsed.cycles) ? parsed.cycles : parsed.cycle ? [parsed.cycle] : []
       const cycles = saved.filter(known).map((c) => ({ ...c, zoneIds: c.zoneIds.filter((z) => ids.has(z)), observations: c.observations ?? [] })).filter((c) => c.zoneIds.length)
-      if (cycles.length) {
+      // An explicitly empty list means everything was harvested; keep it empty.
+      if (cycles.length || Array.isArray(parsed.cycles)) {
         const base = initialState()
         const { cycle: _legacy, ...rest } = parsed
         void _legacy
         const out: AppState = {
           ...base, ...rest, layout, cycles,
-          leadId: cycles.some((c) => c.id === parsed.leadId) ? parsed.leadId! : cycles[0].id,
+          leadId: cycles.some((c) => c.id === parsed.leadId) ? parsed.leadId! : cycles[0]?.id ?? '',
+          idlePresetId: parsed.idlePresetId && (PRESET_MAP[parsed.idlePresetId] || custom.some((p) => p.id === parsed.idlePresetId)) ? parsed.idlePresetId : base.idlePresetId,
           customPresets: custom, settings: { ...DEFAULT_SETTINGS, ...parsed.settings },
         } as AppState
         // v1 sample data pushed more water per pulse than the reservoir held; correct it once.
@@ -299,6 +323,20 @@ interface Ctx {
   presetOf: (c: GrowingCycle) => PlantPreset
   /** Saves a new rack layout (to the server in cloud mode). Throws a readable message when refused. */
   saveLayout: (racks: RackDef[]) => Promise<void>
+  /**
+   * Racks and crops are shared through the server (cloud mode). The calls
+   * below write there first, then reload; in local mode they only change
+   * this browser's state. All throw a readable message when refused.
+   */
+  roomShared: boolean
+  plant: (input: ActivationInput) => Promise<void>
+  endCycle: (id: string) => Promise<void>
+  setLead: (id: string) => Promise<void>
+  addObservation: (cycleId: string, obs: Observation) => Promise<void>
+  removeObservation: (cycleId: string, id: string) => Promise<void>
+  /** Reloads the racks from the server; bumps roomVersion so the Grower pages reload too. */
+  refreshRoom: () => Promise<void>
+  roomVersion: number
   presets: PlantPreset[]
   dispatch: (a: Action) => void
   live: Live
@@ -311,8 +349,10 @@ const AppCtx = createContext<Ctx | null>(null)
 /** Mount with key={workspaceId} so switching workspace starts from that workspace's state. */
 export function AppProvider({ workspaceId, children }: { workspaceId: string; children: ReactNode }) {
   const [state, dispatch] = useReducer(reducer, workspaceId, load)
-  const { identity } = useSession()
-  const layoutRepo = identity?.layout
+  const { identity, holds } = useSession()
+  const roomRepo = identity?.room
+  const [roomShared, setRoomShared] = useState(false)
+  const [roomVersion, setRoomVersion] = useState(0)
   const [live, setLive] = useState<Live>({ snapshot: null, connection: 'degraded', lastUpdate: null })
   const [storageError, setStorageError] = useState<string | null>(null)
   const cycle = leadOf(state)
@@ -322,7 +362,7 @@ export function AppProvider({ workspaceId, children }: { workspaceId: string; ch
   const sensors = useMemo(() => sensorsFor(state.layout), [state.layout])
   const presetOf = useCallback((c: GrowingCycle) => findPreset(c.presetId, state.customPresets), [state.customPresets])
 
-  // Persist configuration (not live readings).
+  // Persist configuration (not live readings). In cloud mode this is also a cache of the racks.
   useEffect(() => {
     try {
       browserState.save(workspaceId, state)
@@ -332,23 +372,67 @@ export function AppProvider({ workspaceId, children }: { workspaceId: string; ch
     }
   }, [state, workspaceId])
 
-  // Cloud mode: the workspace's saved layout wins over this browser's copy.
-  useEffect(() => {
-    if (!layoutRepo) return
-    let live = true
-    layoutRepo.load(workspaceId).then((racks) => {
-      if (live && racks) dispatch({ type: 'layout', racks, force: true })
-    }).catch(() => { /* keep the browser copy; Settings shows errors when saving */ })
-    return () => { live = false }
-  }, [layoutRepo, workspaceId])
-
-  const saveLayout = useCallback(async (racks: RackDef[]) => {
-    if (layoutRepo) await layoutRepo.save(workspaceId, racks)
-    dispatch({ type: 'layout', racks })
-  }, [layoutRepo, workspaceId])
-
   const stateRef = useRef(state)
   stateRef.current = state
+  const canManage = holds('facility.manage')
+
+  /** Cloud mode: the workspace's racks and crops on the server replace this browser's copy. */
+  const refreshRoom = useCallback(async () => {
+    if (!roomRepo?.shared) return
+    let room = await roomRepo.load(workspaceId)
+    if (!room) { setRoomShared(false); return } // migrations not run yet: keep the browser copy
+    if (!room.layout && canManage) {
+      // First visit: put this browser's racks on the server so the tiers become zones.
+      await roomRepo.saveLayout(workspaceId, stateRef.current.layout)
+      room = (await roomRepo.load(workspaceId)) ?? room
+    }
+    setRoomShared(true)
+    dispatch({ type: 'room/sync', room })
+    setRoomVersion((v) => v + 1)
+  }, [roomRepo, workspaceId, canManage])
+
+  useEffect(() => {
+    refreshRoom().catch(() => { /* keep the cached copy; actions show their own errors */ })
+  }, [refreshRoom])
+
+  const shared = roomShared && !!roomRepo?.shared
+  const saveLayout = useCallback(async (racks: RackDef[]) => {
+    if (shared) { await roomRepo!.saveLayout(workspaceId, racks); await refreshRoom(); return }
+    dispatch({ type: 'layout', racks })
+  }, [shared, roomRepo, workspaceId, refreshRoom])
+
+  const plant = useCallback(async (input: ActivationInput) => {
+    if (shared) {
+      const p = findPreset(input.presetId, stateRef.current.customPresets)
+      await roomRepo!.plant(workspaceId, { presetId: p.id, presetName: p.commonName, plantCount: input.plantCount, plantingDate: input.plantingDate, tiers: input.zoneIds, lead: input.lead })
+    }
+    // Room settings and the activity note change here in both modes; in cloud mode the server's list then replaces the crops.
+    dispatch({ type: 'activate', input })
+    if (shared) await refreshRoom()
+  }, [shared, roomRepo, workspaceId, refreshRoom])
+
+  const endCycle = useCallback(async (id: string) => {
+    if (shared) await roomRepo!.endCycle(workspaceId, id)
+    dispatch({ type: 'cycle/end', id })
+    if (shared) await refreshRoom()
+  }, [shared, roomRepo, workspaceId, refreshRoom])
+
+  const setLead = useCallback(async (id: string) => {
+    if (shared) await roomRepo!.setLead(workspaceId, id)
+    dispatch({ type: 'cycle/lead', id })
+    if (shared) await refreshRoom()
+  }, [shared, roomRepo, workspaceId, refreshRoom])
+
+  const addObservation = useCallback(async (cycleId: string, obs: Observation) => {
+    if (shared) { await roomRepo!.addObservation(workspaceId, cycleId, obs); await refreshRoom(); return }
+    dispatch({ type: 'observation/add', cycleId, obs })
+  }, [shared, roomRepo, workspaceId, refreshRoom])
+
+  const removeObservation = useCallback(async (cycleId: string, id: string) => {
+    if (shared) { await roomRepo!.removeObservation(workspaceId, id); await refreshRoom(); return }
+    dispatch({ type: 'observation/remove', cycleId, id })
+  }, [shared, roomRepo, workspaceId, refreshRoom])
+
   const simContext = useCallback((): SimContext => {
     const s = stateRef.current
     const lead = leadOf(s)
@@ -374,8 +458,11 @@ export function AppProvider({ workspaceId, children }: { workspaceId: string; ch
     if (state.settings.simulateFault) setLive((l) => ({ ...l, connection: 'offline' }))
   }, [state.settings.simulateFault])
 
-  const value = useMemo(() => ({ state, cycle, preset, presets, zones, sensors, presetOf, saveLayout, dispatch, live, simContext, storageError }),
-    [state, cycle, preset, presets, zones, sensors, presetOf, saveLayout, live, simContext, storageError])
+  const value = useMemo(() => ({
+    state, cycle, preset, presets, zones, sensors, presetOf, saveLayout, dispatch, live, simContext, storageError,
+    roomShared: shared, plant, endCycle, setLead, addObservation, removeObservation, refreshRoom, roomVersion,
+  }), [state, cycle, preset, presets, zones, sensors, presetOf, saveLayout, live, simContext, storageError,
+    shared, plant, endCycle, setLead, addObservation, removeObservation, refreshRoom, roomVersion])
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>
 }
 

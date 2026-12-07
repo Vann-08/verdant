@@ -166,7 +166,7 @@ export default function Library({ go }: { go: (p: PageKey) => void }) {
 // ---------------------------------------------------------------------------
 
 function PresetPanel({ p, onClose, onActivated, onEdit, onDeleted }: { p: PlantPreset; onClose: () => void; onActivated: () => void; onEdit: (p: PlantPreset) => void; onDeleted: () => void }) {
-  const { state, cycle: leadCycle, preset: leadPreset, presetOf, zones: allZones, dispatch } = useApp()
+  const { state, cycle: leadCycle, preset: leadPreset, presetOf, zones: allZones, dispatch, plant } = useApp()
   const toast = useToast()
   const mine = state.cycles.find((c) => c.presetId === p.id)
   const isCurrent = !!mine
@@ -205,18 +205,23 @@ function PresetPanel({ p, onClose, onActivated, onEdit, onDeleted }: { p: PlantP
   if (plants < 1) errors.push(t('Enter how many plants you are cultivating.'))
   if (plants > capacity && zones.length) errors.push(t('{n} plants exceed the {c} sites in the selected zones.', { n: plants, c: capacity }))
 
-  const activate = () => {
+  const activate = async () => {
     setBusy(true)
-    // Simulate the round trip to the controller so the UI shows a real pending state.
-    setTimeout(() => {
-      dispatch({ type: 'activate', input: { presetId: p.id, plantingDate, plantCount: plants, zoneIds: zones, ppfd, photoperiod: hours, startTime: start, intervalMin: interval, durationSec: duration, lead } })
+    try {
+      await plant({ presetId: p.id, plantingDate, plantCount: plants, zoneIds: zones, ppfd, photoperiod: hours, startTime: start, intervalMin: interval, durationSec: duration, lead })
+    } catch (e) {
+      setBusy(false)
+      toast({ tone: 'error', title: t('Could not plant {name}', { name: t(p.commonName) }), body: t((e as Error).message) })
+      return
+    }
+    {
       setBusy(false)
       setConfirm(false)
       toast(lead
         ? { tone: 'success', title: t('{name} preset activated', { name: t(p.commonName) }), body: t('Targets, lighting ({ppfd} µmol/m²/s for {h} h) and irrigation are now set for {n} zones.', { ppfd, h: hours, n: zones.length }) }
         : { tone: 'success', title: t('{name} planted', { name: t(p.commonName) }), body: t('{n} plants in {zones}. Room climate still follows {lead}.', { n: plants, zones: sortZoneIds(state.layout, zones).join(', '), lead: t(leadPreset.commonName) }) })
       onActivated()
-    }, 900)
+    }
   }
 
   const toggleZone = (id: string) => setZones((z) => (z.includes(id) ? z.filter((x) => x !== id) : sortZoneIds(state.layout, [...z, id])))
