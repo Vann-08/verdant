@@ -119,7 +119,7 @@ function Sidebar({ nav, compact, open, size, collapsed, setCollapsed, close }: {
           <RoleSwitcher experience={nav.experience} experiences={nav.experiences} onSwitch={(e) => { nav.onSwitch(e); close() }} compact={compact} />
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-3 py-3">
+        <nav className="scrollbar-none flex-1 overflow-y-auto px-3 py-3 [@media(max-height:820px)]:py-2">
           <ul className="space-y-0.5">
             {nav.items.map(({ key, label, icon: Icon, view }) => {
               const active = nav.active === key
@@ -129,7 +129,7 @@ function Sidebar({ nav, compact, open, size, collapsed, setCollapsed, close }: {
                     onClick={() => { nav.onNavigate(key); close() }}
                     title={compact ? t(label) : undefined}
                     aria-current={active ? 'page' : undefined}
-                    className={`group relative flex h-10 w-full items-center gap-3 rounded-[4px] text-[13.5px] transition-colors
+                    className={`group relative flex h-10 w-full items-center [@media(max-height:820px)]:h-9 [@media(max-height:700px)]:h-8 gap-3 rounded-[4px] text-[13.5px] transition-colors
                       ${compact ? 'justify-center' : 'px-3'} ${active ? 'bg-forest-3 text-ivory' : 'hover:bg-forest-2 hover:text-ivory'}`}
                   >
                     <span className={`absolute left-0 top-2 bottom-2 w-[3px] rounded-r bg-lime transition-opacity ${active ? 'opacity-100' : 'opacity-0'}`} />
@@ -147,7 +147,7 @@ function Sidebar({ nav, compact, open, size, collapsed, setCollapsed, close }: {
         {growItem && (
           <button
             onClick={() => { nav.onNavigate(growItem.key); close() }}
-            className={`mx-3 mb-3 rounded-md border border-white/8 bg-forest-2 text-left transition-colors hover:border-lime/30 ${compact ? 'p-1.5' : 'p-3'}`}
+            className={`mx-3 mb-3 rounded-md border border-white/8 bg-forest-2 text-left [@media(max-height:760px)]:hidden transition-colors hover:border-lime/30 ${compact ? 'p-1.5' : 'p-3'}`}
             title={compact ? t('{name}, day {d}', { name: preset.commonName, d: progress.dap }) : undefined}
           >
             <div className="flex items-center gap-3">
