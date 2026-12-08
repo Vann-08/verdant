@@ -2,7 +2,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { GrowingCycle, Observation } from '../domain/types'
 import { parseLayout } from '../lib/layout'
 import { daysBetween, parseISODate, toISODate } from '../lib/horticulture'
-import type { RoomRepo } from './types'
+import type { RoomRepo, RoomSensors } from './types'
+import { toDevice } from './supabaseEng'
 
 type Row = Record<string, unknown>
 type PgError = { message: string; code?: string } | null
@@ -110,6 +111,31 @@ export function supabaseRoom(sb: SupabaseClient): RoomRepo {
     async removeObservation(ws, id) {
       const { error } = await sb.from('plant_health').delete().eq('id', id).eq('workspace_id', ws)
       fail(error)
+    },
+    async sensors(ws): Promise<RoomSensors | null> {
+      const lay = await sb.from('room_layouts').select('facility_id, room_id').eq('workspace_id', ws).maybeSingle()
+      if (lay.error) {
+        if (MISSING.test(lay.error.message) || lay.error.code === '42P01' || lay.error.code === 'PGRST205' || lay.error.code === '42703') return null
+        fail(lay.error)
+      }
+      const roomId = lay.data?.room_id as string | null | undefined
+      if (!roomId) return null
+      const [z, d] = await Promise.all([
+        sb.from('growing_zones').select('id, rack_tier').eq('room_id', roomId).not('rack_tier', 'is', null),
+        sb.from('devices').select('*').eq('workspace_id', ws).eq('room_id', roomId).eq('kind', 'sensor_node').eq('status', 'registered').order('name'),
+      ])
+      fail(z.error)
+      fail(d.error)
+      const tierOf = new Map(((z.data ?? []) as Row[]).map((r) => [r.id as string, r.rack_tier as string]))
+      const tierZones: Record<string, string> = {}
+      for (const [id, tier] of tierOf) tierZones[tier] = id
+      return {
+        facilityId: lay.data!.facility_id as string, roomId, tierZones,
+        devices: ((d.data ?? []) as Row[]).map((r) => {
+          const dev = toDevice(r)
+          return { ...dev, tier: dev.zoneId ? tierOf.get(dev.zoneId) ?? null : null }
+        }),
+      }
     },
   }
 }

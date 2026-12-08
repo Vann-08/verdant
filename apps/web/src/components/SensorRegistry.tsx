@@ -25,7 +25,7 @@ const vpd = (tc: number, rh: number) => 0.6108 * Math.exp((17.27 * tc) / (tc + 2
 
 /** Every installed sensor with its location, live value, 24 h trend, range and status. */
 export function SensorRegistry() {
-  const { state, preset, live, zones } = useApp()
+  const { state, preset, live, zones, sensorsSample } = useApp()
   const { sensors } = useFacility()
   const { t } = useT()
   const [filter, setFilter] = useState<'all' | 'attention'>('all')
@@ -60,7 +60,8 @@ export function SensorRegistry() {
       <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 id="reg-h" className="display flex items-center gap-2.5 text-[22px] font-[440]">{t('Sensors')} <SourceTag kind="simulated" /></h2>
-          <p className="text-[12.5px] text-ink-3">{t('{n} channels on {m} nodes. Select a row for its history and mounting details.', { n: sensors.length, m: new Set(sensors.map((s) => s.def.id)).size })}</p>
+          <p className="text-[12.5px] text-ink-3">{t('{n} channels on {m} nodes. Select a row for its history and mounting details.', { n: sensors.length, m: new Set(sensors.map((s) => s.def.uid ?? s.def.id)).size })}</p>
+          {sensorsSample && <p className="text-[12.5px] text-amber-ink">{t('This is a sample kit. Add the sensors you really have on the Sensors page.')}</p>}
         </div>
         <div className="flex flex-wrap items-center gap-4">
           <p className="flex gap-3 text-[12px] text-ink-2">

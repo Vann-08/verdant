@@ -12,7 +12,7 @@ function fail(e: { message: string; code?: string } | null): void {
   throw new Error(e.message) // the database's own safety messages are written for people
 }
 
-const toDevice = (r: Row): Device => ({
+export const toDevice = (r: Row): Device => ({
   id: r.id as string, facilityId: r.facility_id as string, roomId: r.room_id as string, zoneId: (r.zone_id as string | null) ?? null,
   kind: r.kind as Device['kind'], name: r.name as string, model: (r.model as string | null) ?? null, hardwareId: (r.hardware_id as string | null) ?? null,
   position: (r.position as string | null) ?? null, metrics: (r.metrics as SensorMetric[]) ?? [], limits: (r.limits as DeviceLimits) ?? {},

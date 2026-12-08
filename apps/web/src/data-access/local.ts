@@ -35,6 +35,17 @@ export const localIdentity: IdentityRepo = {
     load: async () => null,
     saveLayout: async () => {}, plant: async () => {}, endCycle: async () => {}, setLead: async () => {},
     addObservation: async () => {}, removeObservation: async () => {},
+    // Local zones are named after the tiers, so a device's zone is its tier.
+    async sensors(ws) {
+      const { zones } = await localOrg.structure(ws)
+      const { devices } = await localEng.load(ws)
+      return {
+        facilityId: 'local-facility', roomId: 'local-room',
+        tierZones: Object.fromEntries(zones.map((z) => [z.id, z.id])),
+        devices: devices.filter((d) => d.kind === 'sensor_node' && d.status === 'registered' && d.roomId === 'local-room')
+          .map((d) => ({ ...d, tier: d.zoneId })),
+      }
+    },
   },
 }
 

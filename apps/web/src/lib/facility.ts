@@ -68,6 +68,9 @@ export function zoneAdjust(metric: MetricKey, room: number, zone: Zone, active: 
 export type SensorStatus = 'normal' | 'warning' | 'critical' | 'offline' | 'standby'
 
 export interface SensorDef {
+  /** Registered device id; the sample kit has none. */
+  uid?: string
+  /** Name shown on screen, such as TH-A4. */
   id: string
   metric: MetricKey
   model: string
@@ -114,7 +117,26 @@ export function sensorsFor(layout: RackDef[]): SensorDef[] {
   ]
 }
 
-export const sensorKey = (s: SensorDef) => `${s.id}:${s.metric}`
+export const sensorKey = (s: SensorDef) => `${s.uid ?? s.id}:${s.metric}`
+
+/** A sensor node registered on a tier (or at room level), as the dashboard sees it. */
+export interface RegisteredSensor { id: string; name: string; model: string | null; position: string | null; metrics: MetricKey[]; tier: string | null }
+
+/**
+ * The dashboard's channels from registered sensor nodes: one per metric.
+ * A node on a tier that is no longer in the layout is left out.
+ */
+export function sensorsFromDevices(devices: RegisteredSensor[], layout: RackDef[]): SensorDef[] {
+  const tiers = new Set(layout.flatMap((r) => Array.from({ length: r.tiers }, (_, i) => `${r.id}${i + 1}`.toUpperCase())))
+  const zoneOf = new Map(layout.flatMap((r) => Array.from({ length: r.tiers }, (_, i) => [`${r.id}${i + 1}`.toUpperCase(), `${r.id}${i + 1}`] as const)))
+  return devices
+    .filter((d) => d.tier == null || tiers.has(d.tier.toUpperCase()))
+    .flatMap((d) => d.metrics.map((metric) => ({
+      uid: d.id, id: d.name, metric, model: d.model ?? '—',
+      zoneId: d.tier == null ? undefined : zoneOf.get(d.tier.toUpperCase()),
+      mount: d.position || (d.tier == null ? 'Room level' : 'On the tier'),
+    })))
+}
 
 export interface SensorState {
   def: SensorDef

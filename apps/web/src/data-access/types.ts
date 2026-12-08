@@ -89,6 +89,20 @@ export interface RoomRepo {
   setLead(workspaceId: string, cycleId: string): Promise<void>
   addObservation(workspaceId: string, cycleId: string, obs: Observation): Promise<void>
   removeObservation(workspaceId: string, observationId: string): Promise<void>
+  /**
+   * Sensor nodes registered in the dashboard's room (the same rows as Device
+   * Management), each with the rack tier it sits on, or null for room level.
+   * Null when the room is not known yet (no layout saved, or migrations not run).
+   */
+  sensors(workspaceId: string): Promise<RoomSensors | null>
+}
+
+export interface RoomSensors {
+  facilityId: string
+  roomId: string
+  /** Tier name (such as "A1") to the growing zone that stands for it. */
+  tierZones: Record<string, string>
+  devices: (Device & { tier: string | null })[]
 }
 
 /** Devices, calibrations and automation rules (Phase 5). Nothing here reaches hardware. */
