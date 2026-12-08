@@ -62,7 +62,7 @@ export function RackLayout() {
   return (
     <div className="space-y-4">
       {!canEdit && <p className="text-[12.5px] text-ink-3">{t('Only people who manage facilities can change the rack layout.')}</p>}
-      <div className="overflow-x-auto">
+      <div className="scrollbar-none overflow-x-auto">
         <table className="w-full min-w-[560px] text-[13px]">
           <thead>
             <tr className="border-b border-line text-left text-[12px] text-ink-3">

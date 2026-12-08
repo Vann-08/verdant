@@ -157,7 +157,7 @@ export default function Overview({ go }: { go: (p: PageKey) => void }) {
 
       {/* 4. Racks */}
       <section aria-labelledby="rack-h" className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-        <div ref={twinRef} className="flex min-w-0 flex-col overflow-hidden rounded-[3px] bg-forest text-ivory xl:col-span-8">
+        <div ref={twinRef} className={`flex min-w-0 flex-col overflow-hidden rounded-[3px] bg-forest text-ivory ${state.layout.length > 3 ? 'xl:col-span-12' : 'xl:col-span-8'}`}>
           <div className="flex flex-wrap items-end justify-between gap-3 border-b border-white/8 px-5 py-4">
             <div>
               <h2 id="rack-h" className="display text-[20px] font-[420]">{t('Growing room, rack elevation')}</h2>
@@ -166,7 +166,7 @@ export default function Overview({ go }: { go: (p: PageKey) => void }) {
             </div>
             <Legend />
           </div>
-          <div className="overflow-x-auto px-3 pb-2 pt-4"><div style={{ minWidth: Math.max(680, state.layout.length * 230) }}>
+          <div className="scrollbar-none overflow-x-auto px-3 pb-2 pt-4"><div className="min-w-[560px] sm:min-w-0">
             <FacilityTwin layout={state.layout} zones={zones} cycles={state.cycles} presetOf={presetOf} growthOf={(c) => cycleProgress(c, presetOf(c)).pct / 100}
               lit={lit} lightsEnabled={state.lighting.on} pumpRunning={pumpRunning} sensors={sensors} actuators={actuators} zoneAlerts={zoneAlerts} selected={zoneId} onSelect={setZoneId} />
           </div></div>
@@ -235,15 +235,15 @@ function RackTotals({ sensors }: { sensors: ReturnType<typeof useFacility>['sens
   const { t } = useT()
   const lit = isLitNow(state.lighting)
   return (
-    <dl className="mt-auto grid overflow-x-auto border-t border-white/8" style={{ gridTemplateColumns: `repeat(${state.layout.length}, minmax(150px, 1fr))` }}>
-      {state.layout.map(({ id: r }, i) => {
+    <dl className="-ml-px mt-auto grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
+      {state.layout.map(({ id: r }) => {
         const zones = plantedZones(state.cycles).filter((z) => rackOfZone(z) === r)
         const plants = zones.reduce((s, z) => s + plantsInZone(cycleAt(state.cycles, z), z), 0)
         const watts = lit ? (state.lighting.ppfd * areaOf(all, zones.filter((z) => lightsOn(actuators, z).length))) / state.lighting.efficacy : 0
         const rs = sensors.filter((s) => s.def.zoneId && rackOfZone(s.def.zoneId) === r)
         const bad = rs.filter((s) => s.status === 'warning' || s.status === 'critical' || s.status === 'offline').length
         return (
-          <div key={r} className={`px-5 py-3.5 ${i ? 'border-l border-white/8' : ''}`}>
+          <div key={r} className="border-l border-t border-white/8 px-5 py-3.5">
             <dt className="text-[12px] text-sage">{t('Rack {rack}', { rack: r })}</dt>
             <dd className="num mt-1 text-[15px] font-semibold text-ivory">{zones.length ? t('{n} plants', { n: plants }) : t('Idle')}</dd>
             <dd className="num mt-0.5 text-[11.5px] text-sage">{t('LED load {w} W', { w: fmt(watts, 0) })}</dd>
@@ -291,7 +291,7 @@ function ZoneInspector({ zoneId, go, onSensor, sensors }: { zoneId: string; go: 
   const rows: MetricKey[] = ['airTemp', 'humidity', 'co2', 'ppfd', 'substrateMoisture', 'airflow']
 
   return (
-    <aside className="flex flex-col border-y border-line xl:col-span-4" aria-live="polite">
+    <aside className={`flex flex-col border-y border-line ${state.layout.length > 3 ? "xl:col-span-12" : "xl:col-span-4"}`} aria-live="polite">
       <div className="flex items-start justify-between gap-3 border-b border-line py-4">
         <div>
           <h2 className="tech text-[22px] leading-none text-ink">{t('Zone {id}', { id: zone.id })}</h2>
