@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, CircleAlert, Info, TriangleAlert } from 'lucide-react'
 import { CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Scatter, XAxis, YAxis } from 'recharts'
 import type { MetricKey, PageKey } from '../domain/types'
@@ -80,6 +80,20 @@ export default function Overview({ go }: { go: (p: PageKey) => void }) {
   const { sensors, alerts, lit } = useFacility()
   const { t } = useT()
   const twinRef = useRef<HTMLDivElement>(null)
+  // Racks wrap onto rows (top to bottom) so each stays at least ~190 px wide.
+  const rowsRef = useRef<HTMLDivElement>(null)
+  const [rowWidth, setRowWidth] = useState(900)
+  useEffect(() => {
+    const el = rowsRef.current
+    if (!el) return
+    const ro = new ResizeObserver(([e]) => setRowWidth(e.contentRect.width))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  const fit = Math.max(1, Math.min(state.layout.length, Math.floor((rowWidth - 60) / 190)))
+  const perRow = Math.ceil(state.layout.length / Math.ceil(state.layout.length / fit)) // balance the rows
+  const rows = Array.from({ length: Math.ceil(state.layout.length / perRow) }, (_, i) => state.layout.slice(i * perRow, (i + 1) * perRow))
+  const maxTiers = Math.max(...state.layout.map((r) => r.tiers))
   const firstAlertZone = alerts.find((a) => a.zoneId && isActive(state.cycles, a.zoneId))?.zoneId
   const [picked, setZoneId] = useState<string>(() => firstAlertZone ?? cycle.zoneIds[0] ?? zones[0].id)
   // The picked tier can disappear when the layout changes.
@@ -166,10 +180,12 @@ export default function Overview({ go }: { go: (p: PageKey) => void }) {
             </div>
             <Legend />
           </div>
-          <div className="scrollbar-none overflow-x-auto px-3 pb-2 pt-4"><div className="min-w-[560px] sm:min-w-0">
-            <FacilityTwin layout={state.layout} zones={zones} cycles={state.cycles} presetOf={presetOf} growthOf={(c) => cycleProgress(c, presetOf(c)).pct / 100}
-              lit={lit} lightsEnabled={state.lighting.on} pumpRunning={pumpRunning} sensors={sensors} actuators={actuators} zoneAlerts={zoneAlerts} selected={zoneId} onSelect={setZoneId} />
-          </div></div>
+          <div ref={rowsRef} className="space-y-2 px-3 pb-2 pt-4">
+            {rows.map((row) => (
+              <FacilityTwin key={row.map((r) => r.id).join()} layout={row} columns={perRow} tierCount={maxTiers} zones={zones} cycles={state.cycles} presetOf={presetOf} growthOf={(c) => cycleProgress(c, presetOf(c)).pct / 100}
+                lit={lit} lightsEnabled={state.lighting.on} pumpRunning={pumpRunning} sensors={sensors} actuators={actuators} zoneAlerts={zoneAlerts} selected={zoneId} onSelect={setZoneId} />
+            ))}
+          </div>
           <RackTotals sensors={sensors} />
         </div>
         <ZoneInspector zoneId={zoneId} go={go} onSensor={setSensorOpen} sensors={sensors} />
