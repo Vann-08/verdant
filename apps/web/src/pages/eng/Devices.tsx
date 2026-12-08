@@ -8,6 +8,7 @@ import { useToast } from '../../components/ui/Toast'
 import { fmtDate } from '../../lib/horticulture'
 import { numLocale, useT } from '../../i18n'
 import { Field } from '../grower/shared'
+import { LimitFields, limitsProblem } from './limits'
 import { EngGate, KIND_LABEL, metricLabel, NotConnected, placeName, roomOptions, useEngineering } from './shared'
 
 /** Engineer: register devices, place them, set their safety limits, retire them. */
@@ -95,33 +96,6 @@ function LimitsSummary({ device }: { device: Device }) {
       ))}
     </dl>
   )
-}
-
-function LimitFields({ kind, value, onChange }: { kind: DeviceKind; value: DeviceLimits; onChange: (v: DeviceLimits) => void }) {
-  const { t } = useT()
-  const defs = LIMITS[kind]
-  if (!defs.length) return null
-  return (
-    <fieldset className="grid grid-cols-2 gap-3">
-      <legend className="col-span-2 mb-1 text-[12.5px] font-semibold text-ink">{t('Safety limits')}</legend>
-      {defs.map((l) => (
-        <Field key={l.key} label={`${t(l.label)} (${l.unit})`}>
-          <input type="number" className="field num" min={l.min} max={l.max} step="any" value={value[l.key] ?? ''}
-            onChange={(e) => onChange({ ...value, [l.key]: e.target.value === '' ? undefined : Number(e.target.value) })} />
-        </Field>
-      ))}
-    </fieldset>
-  )
-}
-
-/** Same range checks as the database, so the form explains a refusal before saving. */
-function limitsProblem(kind: DeviceKind, v: DeviceLimits): string | null {
-  for (const l of LIMITS[kind]) {
-    const x = v[l.key]
-    if (x != null && (Number.isNaN(x) || x < l.min || x > l.max)) return 'A safety limit is outside its allowed range'
-  }
-  if (kind === 'fan' && v.min_pct != null && v.max_pct != null && v.min_pct > v.max_pct) return 'Minimum speed is above maximum speed'
-  return null
 }
 
 function RegisterForm({ structure, rooms, onSave }: { structure: Structure; rooms: { id: string; facilityId: string; label: string }[]; onSave: (d: Parameters<ReturnType<typeof useEngineering>['repo']['addDevice']>[1]) => Promise<boolean> }) {

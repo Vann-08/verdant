@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { GrowingCycle, Observation } from '../domain/types'
 import { parseLayout } from '../lib/layout'
 import { daysBetween, parseISODate, toISODate } from '../lib/horticulture'
-import type { RoomRepo, RoomSensors } from './types'
+import type { RoomRepo, RoomDevices } from './types'
 import { toDevice } from './supabaseEng'
 
 type Row = Record<string, unknown>
@@ -112,7 +112,7 @@ export function supabaseRoom(sb: SupabaseClient): RoomRepo {
       const { error } = await sb.from('plant_health').delete().eq('id', id).eq('workspace_id', ws)
       fail(error)
     },
-    async sensors(ws): Promise<RoomSensors | null> {
+    async devices(ws): Promise<RoomDevices | null> {
       const lay = await sb.from('room_layouts').select('facility_id, room_id').eq('workspace_id', ws).maybeSingle()
       if (lay.error) {
         if (MISSING.test(lay.error.message) || lay.error.code === '42P01' || lay.error.code === 'PGRST205' || lay.error.code === '42703') return null
@@ -122,7 +122,7 @@ export function supabaseRoom(sb: SupabaseClient): RoomRepo {
       if (!roomId) return null
       const [z, d] = await Promise.all([
         sb.from('growing_zones').select('id, rack_tier').eq('room_id', roomId).not('rack_tier', 'is', null),
-        sb.from('devices').select('*').eq('workspace_id', ws).eq('room_id', roomId).eq('kind', 'sensor_node').eq('status', 'registered').order('name'),
+        sb.from('devices').select('*').eq('workspace_id', ws).eq('room_id', roomId).neq('kind', 'gateway').eq('status', 'registered').order('name'),
       ])
       fail(z.error)
       fail(d.error)

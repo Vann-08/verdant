@@ -1,5 +1,5 @@
 import type { GrowingCycle, PlantPreset, RackDef, Zone } from '../../domain/types'
-import { plantsInZone, tierHeightM, type SensorState } from '../../lib/facility'
+import { fansOn, hasPump, lightsOn, plantsInZone, tierHeightM, type ActuatorDef, type SensorState } from '../../lib/facility'
 import { cycleAt } from '../../lib/layout'
 import type { Severity } from '../../store/useFacility'
 import { PlantArt } from './PlantArt'
@@ -29,6 +29,8 @@ interface Props {
   lightsEnabled: boolean
   pumpRunning: boolean
   sensors: SensorState[]
+  /** Lights, fans and pumps in the room; a tier without a light has no LED bar. */
+  actuators: ActuatorDef[]
   zoneAlerts: Record<string, Severity>
   selected: string | null
   onSelect: (zoneId: string) => void
@@ -39,7 +41,8 @@ interface Props {
  * bar over every tray, the crop on each tray, irrigation risers and every
  * installed sensor in place.
  */
-export function FacilityTwin({ layout, zones, cycles, presetOf, growthOf, lit, lightsEnabled, pumpRunning, sensors, zoneAlerts, selected, onSelect }: Props) {
+export function FacilityTwin({ layout, zones, cycles, presetOf, growthOf, lit, lightsEnabled, pumpRunning, sensors, actuators, zoneAlerts, selected, onSelect }: Props) {
+  const pump = hasPump(actuators)
   const { t } = useT()
   const maxTiers = Math.max(...layout.map((r) => r.tiers))
   // Tall racks get shorter tiers so the drawing stays readable.
@@ -108,7 +111,7 @@ export function FacilityTwin({ layout, zones, cycles, presetOf, growthOf, lit, l
             <rect x={rx + RW - 7} y={FLOOR - 3} width={10} height={3} fill="#4f6e61" />
 
             {/* irrigation supply riser */}
-            {topActive != null && (
+            {topActive != null && pump && (
               <g>
                 <line x1={riserX} x2={riserX} y1={FLOOR} y2={tierY(topActive) + LH - 22} stroke={pumpRunning ? '#9cc3e8' : '#3168B8'} strokeOpacity={pumpRunning ? 0.95 : 0.6} strokeWidth={2.5} className={pumpRunning ? 'flow-line' : ''} />
                 <title>{t('Nutrient supply riser, rack {rack}', { rack })}</title>
@@ -122,7 +125,9 @@ export function FacilityTwin({ layout, zones, cycles, presetOf, growthOf, lit, l
               const preset = cycle ? presetOf(cycle) : null
               const growth = cycle ? growthOf(cycle) : 0
               const y = tierY(level)
-              const on = active && lit
+              const lights = lightsOn(actuators, zone.id)
+              const fans = fansOn(actuators, zone.id)
+              const on = active && lit && lights.length > 0
               const plants = plantsInZone(cycle, zone.id)
               const filled = active ? Math.max(1, Math.round((plants / zone.capacity) * SLOTS)) : 0
               const slot = (RW - 56) / SLOTS
@@ -131,7 +136,7 @@ export function FacilityTwin({ layout, zones, cycles, presetOf, growthOf, lit, l
               const sev = zoneAlerts[zone.id]
               const zoneSensors = sensors.filter((s) => s.def.zoneId === zone.id)
               const trayY = y + LH - 14
-              const ledState = !active ? t('LED bar idle') : on ? t('LED bar on') : lightsEnabled ? t('LED bar off, dark period') : t('LED bar switched off')
+              const ledState = !lights.length ? t('No light on this tier') : !active ? t('LED bar idle') : on ? t('LED bar on') : lightsEnabled ? t('LED bar off, dark period') : t('LED bar switched off')
               return (
                 <g
                   key={zone.id}
@@ -143,8 +148,21 @@ export function FacilityTwin({ layout, zones, cycles, presetOf, growthOf, lit, l
                 >
                   <rect className="tw-hover opacity-0 transition-opacity" x={rx + 4} y={y} width={RW - 8} height={LH} fill="#ffffff" fillOpacity={0.035} />
                   {/* LED bar */}
-                  <rect x={rx + 18} y={y + 5} width={RW - 36} height={5} rx={1} fill={on ? '#f4f7e4' : '#2c4a3e'} className={on ? 'led-glow' : ''} />
-                  <rect x={rx + 18} y={y + 2} width={RW - 36} height={3} fill="#3d5d50" />
+                  {lights.length > 0 && (
+                    <g>
+                      <rect x={rx + 18} y={y + 5} width={RW - 36} height={5} rx={1} fill={on ? '#f4f7e4' : '#2c4a3e'} className={on ? 'led-glow' : ''} />
+                      <rect x={rx + 18} y={y + 2} width={RW - 36} height={3} fill="#3d5d50" />
+                      <title>{lights.map((a) => a.id).join(', ')}</title>
+                    </g>
+                  )}
+                  {/* fans on this tier */}
+                  {fans.map((f, i) => (
+                    <g key={f.uid ?? f.id} transform={`translate(${rx + 14 + i * 14} ${y + 44})`}>
+                      <circle r={5.5} fill="none" stroke="#9fb8a8" strokeWidth={1.2} />
+                      <path d="M0 0 L0 -4.5 M0 0 L3.9 2.2 M0 0 L-3.9 2.2" stroke="#9fb8a8" strokeWidth={1.4} strokeLinecap="round" />
+                      <title>{`${f.id}, ${t('Fan')}`}</title>
+                    </g>
+                  ))}
                   {on && <path d={`M${rx + 20} ${y + 10} L${rx + RW - 20} ${y + 10} L${rx + RW - 8} ${trayY} L${rx + 8} ${trayY} Z`} fill="url(#tw-cone)" />}
 
                   {/* plant sites */}
@@ -162,7 +180,7 @@ export function FacilityTwin({ layout, zones, cycles, presetOf, growthOf, lit, l
                   {/* tray and deck */}
                   <rect x={rx + 12} y={trayY} width={RW - 24} height={6} rx={1} fill={active ? '#47695a' : '#2c4a3e'} />
                   <rect x={rx + 4} y={trayY + 6} width={RW - 8} height={3} fill="#3d5d50" />
-                  {active && <line x1={rx + 14} x2={riserX} y1={trayY + 3} y2={trayY + 3} stroke={pumpRunning ? '#9cc3e8' : '#3168B8'} strokeOpacity={pumpRunning ? 0.8 : 0.45} strokeWidth={1.2} />}
+                  {active && pump && <line x1={rx + 14} x2={riserX} y1={trayY + 3} y2={trayY + 3} stroke={pumpRunning ? '#9cc3e8' : '#3168B8'} strokeOpacity={pumpRunning ? 0.8 : 0.45} strokeWidth={1.2} />}
 
                   {/* zone label + occupancy */}
                   <g transform={`translate(${rx + 14} ${y + 27})`}>

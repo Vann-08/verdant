@@ -8,7 +8,7 @@ import { PlannedPage } from './app/PlannedPage'
 import { PermissionsMatrix } from './app/PermissionsMatrix'
 import { GrowerProvider } from './store/GrowerStore'
 import { RackLayoutPage } from './pages/settings/RackLayout'
-import { SensorsPage } from './pages/settings/Sensors'
+import { ActuatorsPage, SensorsPage } from './pages/settings/RackDevices'
 import GrowerCycles from './pages/grower/Cycles'
 import GrowerCare from './pages/grower/Care'
 import GrowerHealth from './pages/grower/Health'
@@ -115,6 +115,7 @@ function ViewFor({ view, item, go }: { view: View; item: NavItem; go: (p: PageKe
       case 'permissions-matrix': return <PermissionsMatrix />
       case 'rack-layout': return <RackLayoutPage />
       case 'room-sensors': return <SensorsPage />
+      case 'room-actuators': return <ActuatorsPage />
       case 'grower-cycles': return <GrowerCycles />
       case 'grower-care': return <GrowerCare />
       case 'grower-health': return <GrowerHealth />
