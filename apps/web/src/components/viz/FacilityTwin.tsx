@@ -34,6 +34,10 @@ interface Props {
   zoneAlerts: Record<string, Severity>
   selected: string | null
   onSelect: (zoneId: string) => void
+  /** Rack slots in this drawing, so a short last row keeps the same scale as full rows. */
+  columns?: number
+  /** Tier count to size for, so every row has the same tier height. */
+  tierCount?: number
 }
 
 /**
@@ -41,13 +45,14 @@ interface Props {
  * bar over every tray, the crop on each tray, irrigation risers and every
  * installed sensor in place.
  */
-export function FacilityTwin({ layout, zones, cycles, presetOf, growthOf, lit, lightsEnabled, pumpRunning, sensors, actuators, zoneAlerts, selected, onSelect }: Props) {
+export function FacilityTwin({ layout, zones, cycles, presetOf, growthOf, lit, lightsEnabled, pumpRunning, sensors, actuators, zoneAlerts, selected, onSelect, columns, tierCount }: Props) {
   const pump = hasPump(actuators)
   const { t } = useT()
-  const maxTiers = Math.max(...layout.map((r) => r.tiers))
+  const maxTiers = tierCount ?? Math.max(...layout.map((r) => r.tiers))
+  const slots = Math.max(columns ?? layout.length, layout.length)
   // Tall racks get shorter tiers so the drawing stays readable.
   const LH = maxTiers <= 4 ? 108 : maxTiers <= 6 ? 92 : 76
-  const W = AXIS + RW * layout.length + GAP * (layout.length - 1) + 14
+  const W = AXIS + RW * slots + GAP * (slots - 1) + 14
   const FLOOR = TOP + LH * maxTiers
   const H = FLOOR + 44
   const TIERS = Array.from({ length: maxTiers }, (_, i) => maxTiers - i)
