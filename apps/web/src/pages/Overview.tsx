@@ -15,7 +15,7 @@ import { SensorStatusMark } from '../components/SensorStatus'
 import { SensorDrawer } from '../components/SensorDrawer'
 import { fmt, fmtRange, isLitNow, targetFor } from '../lib/metrics'
 import { addDays, cycleProgress, fmtDate, lightingEnergy, lightsEndTime, parseISODate, rangeStatus, referenceHeight, type Status } from '../lib/horticulture'
-import { isActive, plantsInZone, sensorKey, tierHeightM, zoneAdjust, zoneById } from '../lib/facility'
+import { fansOn, isActive, lightsOn, plantsInZone, sensorKey, tierHeightM, zoneAdjust, zoneById } from '../lib/facility'
 import { areaOf, cycleAt, plantedZones, rackOfZone } from '../lib/layout'
 import { CropsOnRacks } from './overview/CropsOnRacks'
 import { PhaseTimeline } from '../components/viz/PhaseTimeline'
@@ -75,7 +75,7 @@ function Reading({ metric, sensorCount }: { metric: MetricKey; sensorCount: numb
 // ---------------------------------------------------------------------------
 
 export default function Overview({ go }: { go: (p: PageKey) => void }) {
-  const { state, cycle, preset, live, zones, presetOf, sensors: defs } = useApp()
+  const { state, cycle, preset, live, zones, presetOf, sensors: defs, actuators, actuatorsSample, sensorsSample } = useApp()
   const { progress, dli } = useDerived()
   const { sensors, alerts, lit } = useFacility()
   const { t } = useT()
@@ -162,12 +162,13 @@ export default function Overview({ go }: { go: (p: PageKey) => void }) {
             <div>
               <h2 id="rack-h" className="display text-[20px] font-[420]">{t('Growing room, rack elevation')}</h2>
               <p className="text-[12px] text-sage">{t('Select a tray to inspect its zone. {a} of {b} zones planted.', { a: planted.length, b: zones.length })}</p>
+              {(sensorsSample || actuatorsSample) && <p className="text-[12px] text-amber">{t('The sensors, lights, fans and pumps shown are a sample kit until you add your own on the Sensors and Actuators pages.')}</p>}
             </div>
             <Legend />
           </div>
           <div className="overflow-x-auto px-3 pb-2 pt-4"><div style={{ minWidth: Math.max(680, state.layout.length * 230) }}>
             <FacilityTwin layout={state.layout} zones={zones} cycles={state.cycles} presetOf={presetOf} growthOf={(c) => cycleProgress(c, presetOf(c)).pct / 100}
-              lit={lit} lightsEnabled={state.lighting.on} pumpRunning={pumpRunning} sensors={sensors} zoneAlerts={zoneAlerts} selected={zoneId} onSelect={setZoneId} />
+              lit={lit} lightsEnabled={state.lighting.on} pumpRunning={pumpRunning} sensors={sensors} actuators={actuators} zoneAlerts={zoneAlerts} selected={zoneId} onSelect={setZoneId} />
           </div></div>
           <RackTotals sensors={sensors} />
         </div>
@@ -230,7 +231,7 @@ export default function Overview({ go }: { go: (p: PageKey) => void }) {
 }
 
 function RackTotals({ sensors }: { sensors: ReturnType<typeof useFacility>['sensors'] }) {
-  const { state, zones: all } = useApp()
+  const { state, zones: all, actuators } = useApp()
   const { t } = useT()
   const lit = isLitNow(state.lighting)
   return (
@@ -238,7 +239,7 @@ function RackTotals({ sensors }: { sensors: ReturnType<typeof useFacility>['sens
       {state.layout.map(({ id: r }, i) => {
         const zones = plantedZones(state.cycles).filter((z) => rackOfZone(z) === r)
         const plants = zones.reduce((s, z) => s + plantsInZone(cycleAt(state.cycles, z), z), 0)
-        const watts = lit ? (state.lighting.ppfd * areaOf(all, zones)) / state.lighting.efficacy : 0
+        const watts = lit ? (state.lighting.ppfd * areaOf(all, zones.filter((z) => lightsOn(actuators, z).length))) / state.lighting.efficacy : 0
         const rs = sensors.filter((s) => s.def.zoneId && rackOfZone(s.def.zoneId) === r)
         const bad = rs.filter((s) => s.status === 'warning' || s.status === 'critical' || s.status === 'offline').length
         return (
@@ -262,6 +263,7 @@ function Legend() {
       {item(<span className="h-1 w-4 rounded-[1px] bg-[#f4f7e4]" />, t('LED on'))}
       {item(<span className="h-1 w-4 rounded-[1px] bg-[#2c4a3e] ring-1 ring-white/15" />, t('LED off'))}
       {item(<span className="size-2 rounded-[1px] bg-[#8fbf7a]" />, t('Sensor'))}
+      {item(<span className="size-2.5 rounded-full ring-1 ring-[#9fb8a8]" />, t('Fan'))}
       {item(<span className="size-2 rounded-[1px] bg-[#8b938e]" />, t('Offline'))}
       {item(<span className="h-[2px] w-4 bg-[#3168B8]" />, t('Nutrient line'))}
     </div>
@@ -271,7 +273,7 @@ function Legend() {
 // ---------------------------------------------------------------------------
 
 function ZoneInspector({ zoneId, go, onSensor, sensors }: { zoneId: string; go: (p: PageKey) => void; onSensor: (k: string) => void; sensors: ReturnType<typeof useFacility>['sensors'] }) {
-  const { state, preset: leadPreset, live, zones, presetOf } = useApp()
+  const { state, preset: leadPreset, live, zones, presetOf, actuators } = useApp()
   const { t } = useT()
   const zone = zoneById(zones, zoneId)!
   const cycle = cycleAt(state.cycles, zone.id)
@@ -283,7 +285,9 @@ function ZoneInspector({ zoneId, go, onSensor, sensors }: { zoneId: string; go: 
   const snap = live.snapshot
   const mine = sensors.filter((s) => s.def.zoneId === zone.id)
   const rackSensors = sensors.filter((s) => s.def.zoneId && rackOfZone(s.def.zoneId) === zone.rack)
-  const watts = active && lit ? (state.lighting.ppfd * zone.areaM2) / state.lighting.efficacy : 0
+  const lights = lightsOn(actuators, zone.id)
+  const fans = fansOn(actuators, zone.id)
+  const watts = active && lit && lights.length ? (state.lighting.ppfd * zone.areaM2) / state.lighting.efficacy : 0
   const rows: MetricKey[] = ['airTemp', 'humidity', 'co2', 'ppfd', 'substrateMoisture', 'airflow']
 
   return (
@@ -340,10 +344,11 @@ function ZoneInspector({ zoneId, go, onSensor, sensors }: { zoneId: string; go: 
       </div>
 
       <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-b border-line py-4 text-[12.5px]">
-        <div><dt className="k">{t('LED bar')}</dt><dd className="mt-0.5 font-semibold">{!active ? t('Idle') : !state.lighting.on ? t('Switched off') : lit ? t('On, {p} µmol/m²/s', { p: state.lighting.ppfd }) : t('Dark period')}</dd></div>
+        <div><dt className="k">{t('LED bar')}</dt><dd className="mt-0.5 font-semibold">{!lights.length ? t('No light on this tier') : !active ? t('Idle') : !state.lighting.on ? t('Switched off') : lit ? t('On, {p} µmol/m²/s', { p: state.lighting.ppfd }) : t('Dark period')}</dd></div>
         <div><dt className="k">{t('Fixture load')}</dt><dd className="num mt-0.5 font-semibold">{fmt(watts, 0)} W</dd></div>
         <div><dt className="k">{t('Schedule')}</dt><dd className="num mt-0.5 font-semibold">{active ? `${state.lighting.startTime}–${lightsEndTime(state.lighting)}` : '—'}</dd></div>
         <div><dt className="k">{t('Spectrum')}</dt><dd className="num mt-0.5 font-semibold">{t('B {b} / R {r} / FR {f}', { b: state.lighting.spectrum.blue, r: state.lighting.spectrum.red, f: state.lighting.spectrum.farRed })}</dd></div>
+        <div className="col-span-2"><dt className="k">{t('Lights and fans here')}</dt><dd className="mt-0.5 font-semibold">{[...lights, ...fans].map((a) => a.id).join(', ') || t('None')}</dd></div>
       </dl>
 
       <div className="py-3">

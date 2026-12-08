@@ -6,10 +6,10 @@ import type {
 import { PRESETS, PRESET_MAP, findPreset } from '../data/presets'
 import { sensorSource, type SimContext } from '../services/sensors'
 import { DEFAULT_SETTINGS, defaultCycle, irrigationFromPreset, lightingFromPreset, sampleSecondCycle, SPECTRA, targetsFromPreset } from './defaults'
-import { browserState, type RoomSensors, type RoomSnapshot } from '../data-access'
+import { browserState, type RoomDevices, type RoomSnapshot } from '../data-access'
 import { useSession } from '../app/SessionProvider'
 import { areaOf, DEFAULT_LAYOUT, parseLayout, plantedZones, sortZoneIds, zonesLost, zonesOf } from '../lib/layout'
-import { sensorsFor, sensorsFromDevices, type SensorDef } from '../lib/facility'
+import { actuatorsFor, actuatorsFromDevices, sensorsFor, sensorsFromDevices, type ActuatorDef, type SensorDef } from '../lib/facility'
 import { calcDLI, cycleProgress } from '../lib/horticulture'
 
 export interface Notice {
@@ -321,9 +321,12 @@ interface Ctx {
   sensors: SensorDef[]
   /** True while no sensor node is registered in the room, so `sensors` is the sample kit. */
   sensorsSample: boolean
-  /** The room's registered sensor nodes; null until known. */
-  roomSensors: RoomSensors | null
-  refreshSensors: () => Promise<void>
+  /** Lights, fans and pumps the dashboard draws: the registered ones, or the sample kit while none are registered. */
+  actuators: ActuatorDef[]
+  actuatorsSample: boolean
+  /** The room's registered devices; null until known. */
+  roomDevices: RoomDevices | null
+  refreshDevices: () => Promise<void>
   /** A cycle's plant (falls back to the first preset if it was deleted). */
   presetOf: (c: GrowingCycle) => PlantPreset
   /** Saves a new rack layout (to the server in cloud mode). Throws a readable message when refused. */
@@ -364,11 +367,16 @@ export function AppProvider({ workspaceId, children }: { workspaceId: string; ch
   const preset = findPreset(cycle.presetId, state.customPresets)
   const presets = useMemo(() => [...PRESETS, ...state.customPresets], [state.customPresets])
   const zones = useMemo(() => zonesOf(state.layout), [state.layout])
-  const [roomSensors, setRoomSensors] = useState<RoomSensors | null>(null)
-  const sensorsSample = !roomSensors || roomSensors.devices.length === 0
+  const [roomDevices, setRoomDevices] = useState<RoomDevices | null>(null)
+  const sensorsSample = !roomDevices || !roomDevices.devices.some((d) => d.kind === 'sensor_node')
+  const actuatorsSample = !roomDevices || !roomDevices.devices.some((d) => d.kind !== 'sensor_node')
+  const actuators = useMemo(
+    () => (actuatorsSample ? actuatorsFor(state.layout) : actuatorsFromDevices(roomDevices!.devices, state.layout)),
+    [actuatorsSample, roomDevices, state.layout],
+  )
   const sensors = useMemo(
-    () => (sensorsSample ? sensorsFor(state.layout) : sensorsFromDevices(roomSensors!.devices, state.layout)),
-    [sensorsSample, roomSensors, state.layout],
+    () => (sensorsSample ? sensorsFor(state.layout) : sensorsFromDevices(roomDevices!.devices, state.layout)),
+    [sensorsSample, roomDevices, state.layout],
   )
   const presetOf = useCallback((c: GrowingCycle) => findPreset(c.presetId, state.customPresets), [state.customPresets])
 
@@ -405,15 +413,15 @@ export function AppProvider({ workspaceId, children }: { workspaceId: string; ch
     refreshRoom().catch(() => { /* keep the cached copy; actions show their own errors */ })
   }, [refreshRoom])
 
-  const refreshSensors = useCallback(async () => {
+  const refreshDevices = useCallback(async () => {
     if (!roomRepo) return
-    setRoomSensors(await roomRepo.sensors(workspaceId))
+    setRoomDevices(await roomRepo.devices(workspaceId))
   }, [roomRepo, workspaceId])
 
   // Reload after the racks change, since new tiers become zones on the server.
   useEffect(() => {
-    refreshSensors().catch(() => setRoomSensors(null))
-  }, [refreshSensors, roomVersion, state.layout])
+    refreshDevices().catch(() => setRoomDevices(null))
+  }, [refreshDevices, roomVersion, state.layout])
 
   const shared = roomShared && !!roomRepo?.shared
   const saveLayout = useCallback(async (racks: RackDef[]) => {
@@ -479,9 +487,9 @@ export function AppProvider({ workspaceId, children }: { workspaceId: string; ch
   }, [state.settings.simulateFault])
 
   const value = useMemo(() => ({
-    state, cycle, preset, presets, zones, sensors, sensorsSample, roomSensors, refreshSensors, presetOf, saveLayout, dispatch, live, simContext, storageError,
+    state, cycle, preset, presets, zones, sensors, sensorsSample, actuators, actuatorsSample, roomDevices, refreshDevices, presetOf, saveLayout, dispatch, live, simContext, storageError,
     roomShared: shared, plant, endCycle, setLead, addObservation, removeObservation, refreshRoom, roomVersion,
-  }), [state, cycle, preset, presets, zones, sensors, sensorsSample, roomSensors, refreshSensors, presetOf, saveLayout, live, simContext, storageError,
+  }), [state, cycle, preset, presets, zones, sensors, sensorsSample, actuators, actuatorsSample, roomDevices, refreshDevices, presetOf, saveLayout, live, simContext, storageError,
     shared, plant, endCycle, setLead, addObservation, removeObservation, refreshRoom, roomVersion])
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>
 }

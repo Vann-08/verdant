@@ -120,7 +120,7 @@ export function sensorsFor(layout: RackDef[]): SensorDef[] {
 export const sensorKey = (s: SensorDef) => `${s.uid ?? s.id}:${s.metric}`
 
 /** A sensor node registered on a tier (or at room level), as the dashboard sees it. */
-export interface RegisteredSensor { id: string; name: string; model: string | null; position: string | null; metrics: MetricKey[]; tier: string | null }
+export interface RegisteredSensor { id: string; kind?: string; name: string; model: string | null; position: string | null; metrics: MetricKey[]; tier: string | null }
 
 /**
  * The dashboard's channels from registered sensor nodes: one per metric.
@@ -130,13 +130,56 @@ export function sensorsFromDevices(devices: RegisteredSensor[], layout: RackDef[
   const tiers = new Set(layout.flatMap((r) => Array.from({ length: r.tiers }, (_, i) => `${r.id}${i + 1}`.toUpperCase())))
   const zoneOf = new Map(layout.flatMap((r) => Array.from({ length: r.tiers }, (_, i) => [`${r.id}${i + 1}`.toUpperCase(), `${r.id}${i + 1}`] as const)))
   return devices
-    .filter((d) => d.tier == null || tiers.has(d.tier.toUpperCase()))
+    .filter((d) => (d.kind ?? 'sensor_node') === 'sensor_node' && (d.tier == null || tiers.has(d.tier.toUpperCase())))
     .flatMap((d) => d.metrics.map((metric) => ({
       uid: d.id, id: d.name, metric, model: d.model ?? '—',
       zoneId: d.tier == null ? undefined : zoneOf.get(d.tier.toUpperCase()),
       mount: d.position || (d.tier == null ? 'Room level' : 'On the tier'),
     })))
 }
+
+export type ActuatorKind = 'light_driver' | 'pump' | 'fan'
+export const ACTUATOR_KINDS: ActuatorKind[] = ['light_driver', 'fan', 'pump']
+
+/** A light, fan or pump the dashboard draws. Room-level ones have no zone. */
+export interface ActuatorDef {
+  /** Registered device id; the sample kit has none. */
+  uid?: string
+  id: string
+  kind: ActuatorKind
+  model: string
+  zoneId?: string
+  mount: string
+}
+
+/** The demo kit: an LED bar over every tier, a fan per rack, one nutrient pump for the room. */
+export function actuatorsFor(layout: RackDef[]): ActuatorDef[] {
+  return [
+    ...layout.flatMap((r) => [
+      ...Array.from({ length: r.tiers }, (_, i): ActuatorDef => ({ id: `LED-${r.id}${i + 1}`, kind: 'light_driver', model: 'LED bar 120 W', zoneId: `${r.id}${i + 1}`, mount: 'Above the tray' })),
+      { id: `FAN-${r.id}`, kind: 'fan', model: 'HAF 150 mm', zoneId: `${r.id}${Math.max(1, Math.ceil(r.tiers / 2))}`, mount: 'Rack upright, mid height' } satisfies ActuatorDef,
+    ]),
+    { id: 'PUMP-1', kind: 'pump', model: 'Submersible 40 W', mount: 'Nutrient reservoir' },
+  ]
+}
+
+const isActuator = (k: string): k is ActuatorKind => k === 'light_driver' || k === 'pump' || k === 'fan'
+
+/** Registered lights, fans and pumps as the dashboard sees them. Ones on removed tiers are left out. */
+export function actuatorsFromDevices(devices: (Omit<RegisteredSensor, 'metrics'> & { kind: string })[], layout: RackDef[]): ActuatorDef[] {
+  const zoneOf = new Map(layout.flatMap((r) => Array.from({ length: r.tiers }, (_, i) => [`${r.id}${i + 1}`.toUpperCase(), `${r.id}${i + 1}`] as const)))
+  return devices.flatMap((d) => {
+    if (!isActuator(d.kind)) return []
+    const zoneId = d.tier == null ? undefined : zoneOf.get(d.tier.toUpperCase())
+    if (d.tier != null && !zoneId) return []
+    return [{ uid: d.id, id: d.name, kind: d.kind, model: d.model ?? '—', zoneId, mount: d.position || (d.tier == null ? 'Room level' : 'On the tier') }]
+  })
+}
+
+/** Lights that shine on a tier: its own, or a room-level driver that serves every tier. */
+export const lightsOn = (acts: ActuatorDef[], zoneId: string) => acts.filter((a) => a.kind === 'light_driver' && (a.zoneId === zoneId || a.zoneId == null))
+export const fansOn = (acts: ActuatorDef[], zoneId: string) => acts.filter((a) => a.kind === 'fan' && a.zoneId === zoneId)
+export const hasPump = (acts: ActuatorDef[]) => acts.some((a) => a.kind === 'pump')
 
 export interface SensorState {
   def: SensorDef
